@@ -166,9 +166,17 @@ class SdbusNm:
         active_connection_path = self.nm.primary_connection
         if not active_connection_path or active_connection_path == "/":
             return "?"
-        active_connection = ActiveConnection(active_connection_path)
-        ip_info = IPv4Config(active_connection.ip4_config)
-        return ip_info.address_data[0]["address"][1]
+        # while a connection is still coming up it may have no IPv4 config / address yet
+        try:
+            active_connection = ActiveConnection(active_connection_path)
+            ip4_path = active_connection.ip4_config
+            if not ip4_path or ip4_path == "/":
+                return "?"
+            address_data = IPv4Config(ip4_path).address_data
+            return address_data[0]["address"][1] if address_data else "?"
+        except Exception as e:
+            logging.debug(f"No IP address yet: {e}")
+            return "?"
 
     def get_networks(self):
         networks = []
