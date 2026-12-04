@@ -1,0 +1,2 @@
+# Make3D: shell scripts must keep Linux line endings or bash on the printer fails
+*.sh text eol=lf
