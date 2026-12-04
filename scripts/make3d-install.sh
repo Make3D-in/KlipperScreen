@@ -49,7 +49,7 @@ if $same_repo; then
         warn "Local file changes found in ${KS_DIR}; saving them to ${KS_DIR}.bak-${STAMP} and resetting."
         sudo cp -a "$KS_DIR" "${KS_DIR}.bak-${STAMP}"
     fi
-    git -C "$KS_DIR" fetch --quiet origin "$BRANCH"
+    git -C "$KS_DIR" fetch --quiet --tags origin "$BRANCH"
     git -C "$KS_DIR" checkout --quiet "$BRANCH" 2>/dev/null || git -C "$KS_DIR" checkout --quiet -b "$BRANCH" "origin/$BRANCH"
     git -C "$KS_DIR" reset --quiet --hard "origin/$BRANCH"
 else
