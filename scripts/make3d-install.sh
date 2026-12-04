@@ -2,7 +2,7 @@
 # Make3D KlipperScreen: install on a printer, or bring an existing install up to date.
 #
 # Run on the printer as the normal user (biqu, pi, ...), NOT with sudo:
-#     bash <(curl -fsSL https://raw.githubusercontent.com/YOUR_GITHUB/KlipperScreen/make3d/scripts/make3d-install.sh)
+#     bash <(curl -fsSL https://raw.githubusercontent.com/Make3D-in/KlipperScreen/make3d/scripts/make3d-install.sh)
 # or, after copying the KlipperScreen folder to the printer:
 #     bash ~/KlipperScreen/scripts/make3d-install.sh
 #
@@ -16,8 +16,8 @@
 
 set -e
 
-# ---- change these two lines once, to your own GitHub repository -------------
-REPO="${MAKE3D_REPO:-https://github.com/YOUR_GITHUB/KlipperScreen.git}"
+# ---- the Make3D repository and branch printers install and update from -------
+REPO="${MAKE3D_REPO:-https://github.com/Make3D-in/KlipperScreen.git}"
 BRANCH="${MAKE3D_BRANCH:-make3d}"
 # -------------------------------------------------------------------------------
 

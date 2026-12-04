@@ -10,20 +10,11 @@ repository public so every customer can get the source of the software on their 
 
 ---
 
-## One-time setup (you, on your PC)
+## Repository
 
-1. Create an **empty public** repository on GitHub named `KlipperScreen` (no README, no licence).
-2. In `scripts/make3d-install.sh`, replace `YOUR_GITHUB` in the `REPO=` line with your GitHub
-   user or organisation name. Commit that change.
-3. Push this folder to it:
-
-   ```
-   git remote rename origin upstream
-   git remote add origin https://github.com/YOUR_GITHUB/KlipperScreen.git
-   git push -u origin make3d
-   ```
-
-   `upstream` stays pointed at the official KlipperScreen, in case you ever want their fixes.
+- GitHub: https://github.com/Make3D-in/KlipperScreen (branch `make3d`)
+- In this folder, `origin` is that repository and `upstream` is the official KlipperScreen,
+  in case you ever want to bring in their fixes.
 
 ---
 
@@ -32,7 +23,7 @@ repository public so every customer can get the source of the software on their 
 SSH into the printer as the normal user (for example `biqu`, not root) and run:
 
 ```
-bash <(curl -fsSL https://raw.githubusercontent.com/YOUR_GITHUB/KlipperScreen/make3d/scripts/make3d-install.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/Make3D-in/KlipperScreen/make3d/scripts/make3d-install.sh)
 ```
 
 The script:
@@ -78,7 +69,7 @@ Things that keep updates working:
 [update_manager KlipperScreen]
 type: git_repo
 path: ~/KlipperScreen
-origin: https://github.com/YOUR_GITHUB/KlipperScreen.git
+origin: https://github.com/Make3D-in/KlipperScreen.git
 primary_branch: make3d
 virtualenv: ~/.KlipperScreen-env
 requirements: scripts/KlipperScreen-requirements.txt
