@@ -5,375 +5,407 @@ import os
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import GLib, Gtk, Pango
+from gi.repository import Gdk, GLib, Gtk, Pango
 from math import pi, sqrt, trunc
-from statistics import median
 from time import time
 from ks_includes.screen_panel import ScreenPanel
 from ks_includes.KlippyGtk import find_widget
+from ks_includes.widgets.keypad import Keypad
+from ks_includes import make3d_ui as m3d
+from datetime import datetime, timedelta
 
 
 class Panel(ScreenPanel):
+    def create_telemetry_button(self, icon_name, default_text, callback, extra=None):
+        btn = Gtk.Button()
+        btn.get_style_context().add_class("job-pill-btn")
+        btn.set_hexpand(True)
+        btn.set_vexpand(True)
+        btn.set_halign(Gtk.Align.FILL)
+        btn.set_valign(Gtk.Align.FILL)
+
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        box.set_margin_left(6)
+        box.set_margin_right(6)
+
+        # Prominent 30x30 icon image for bold appearance
+        img = self._gtk.Image(icon_name, 30, 30)
+        img.set_halign(Gtk.Align.START)
+        img.set_valign(Gtk.Align.CENTER)
+        box.pack_start(img, False, False, 0)
+
+        # Centered value label
+        lbl = Gtk.Label(label=default_text)
+        lbl.set_halign(Gtk.Align.CENTER)
+        lbl.set_valign(Gtk.Align.CENTER)
+        lbl.set_hexpand(True)
+        box.pack_start(lbl, True, True, 0)
+
+        btn.add(box)
+        if callback == "numpad":
+            btn.connect("clicked", self.show_numpad, extra)
+        elif callback:
+            cb_data = {"panel": callback}
+            if extra:
+                cb_data["extra"] = extra
+            btn.connect("clicked", self.menu_item_clicked, cb_data)
+        return btn, lbl
+
     def __init__(self, screen, title):
         title = title or _("Job Status")
         super().__init__(screen, title)
-        self.thumb_dialog = None
-        self.grid = Gtk.Grid(column_homogeneous=True)
+        
+        self.grid = Gtk.Grid()
+        self.grid.set_hexpand(True)
+        self.grid.set_vexpand(True)
+        self.grid.set_border_width(10)
+        self.grid.set_row_spacing(10)
+        
+        # KlipperScreen Backend Variables
         self.pos_z = 0.0
-        self.extrusion = 100
-        self.speed_factor = 1.0
-        self.speed = 100
-        self.req_speed = 0
         self.oheight = 0.0
-        self.current_extruder = None
-        self.fila_section = pi * ((1.75 / 2) ** 2)
-        self.filename_label = {'complete': "Filename"}
         self.filename = ""
-        self.prev_pos = None
-        self.prev_gpos = None
+        self.filename_label = {'complete': "Filename", 'current': "Filename"}
         self.can_close = False
-        self.flow_timeout = None
-        self.animation_timeout = None
-        self.file_metadata = self.fans = {}
+        self.file_metadata = {}
         self.state = "standby"
-        self.timeleft_type = "auto"
         self.progress = 0.0
         self.zoffset = 0.0
-        self.flowrate = 0.0
-        self.vel = 0.0
-        self.flowstore = []
-        self.mm = _("mm")
-        self.mms = _("mm/s")
-        self.mms2 = _("mm/s²")
-        self.mms3 = _("mm³/s")
-        self.status_grid = None
-        self.move_grid = None
-        self.time_grid = None
-        self.extrusion_grid = None
-
-        data = ['pos_x', 'pos_y', 'pos_z', 'time_left', 'duration', 'slicer_time', 'file_time',
-                'filament_time', 'est_time', 'speed_factor', 'req_speed', 'max_accel', 'extrude_factor', 'zoffset',
-                'zoffset', 'filament_used', 'filament_total', 'advance', 'layer', 'total_layers', 'height',
-                'flowrate']
-
-        for item in data:
-            self.labels[item] = Gtk.Label(label="-", hexpand=True, vexpand=True)
-
-        self.labels['left'] = Gtk.Label(_("Left:"))
-        self.labels['elapsed'] = Gtk.Label(_("Elapsed:"))
-        self.labels['total'] = Gtk.Label(_("Total:"))
-        self.labels['slicer'] = Gtk.Label(_("Slicer:"))
-        self.labels['file_tlbl'] = Gtk.Label(_("File:"))
-        self.labels['fila_tlbl'] = Gtk.Label(_("Filament:"))
-        self.labels['speed_lbl'] = Gtk.Label(_("Speed:"))
-        self.labels['accel_lbl'] = Gtk.Label(_("Acceleration:"))
-        self.labels['flow'] = Gtk.Label(_("Flow:"))
-        self.labels['zoffset_lbl'] = Gtk.Label(_("Z offset:"))
-        self.labels['fila_used_lbl'] = Gtk.Label(_("Filament used:"))
-        self.labels['fila_total_lbl'] = Gtk.Label(_("Filament total:"))
-        self.labels['pa_lbl'] = Gtk.Label(_("Pressure Advance:"))
-        self.labels['flowrate_lbl'] = Gtk.Label(_("Flowrate:"))
-        self.labels['height_lbl'] = Gtk.Label(_("Height:"))
-        self.labels['layer_lbl'] = Gtk.Label(_("Layer:"))
-
-        for fan in self._printer.get_fans():
-            # fan_types = ["controller_fan", "fan_generic", "heater_fan"]
-            if fan == "fan":
-                name = " "
-            elif fan.startswith("fan_generic"):
-                name = " ".join(fan.split(" ")[1:])[:1].upper() + ":"
-                if name.startswith("_"):
-                    continue
-            else:
-                continue
-            self.fans[fan] = {
-                "name": name,
-                "speed": "-"
-            }
-
-        self.labels['file'] = Gtk.Label(label="Filename", hexpand=True)
-        self.labels['file'].get_style_context().add_class("printing-filename")
-        self.labels['lcdmessage'] = Gtk.Label(no_show_all=True)
-        self.labels['lcdmessage'].get_style_context().add_class("printing-status")
-
-        for label in self.labels:
-            self.labels[label].set_halign(Gtk.Align.START)
-            self.labels[label].set_ellipsize(Pango.EllipsizeMode.END)
-
-        fi_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, valign=Gtk.Align.CENTER)
-        fi_box.add(self.labels['file'])
-        fi_box.add(self.labels['lcdmessage'])
-        self.grid.attach(fi_box, 1, 0, 3, 1)
-
-        self.labels['darea'] = Gtk.DrawingArea()
-        self.labels['darea'].connect("draw", self.on_draw)
-
-        box = Gtk.Box(halign=Gtk.Align.CENTER)
-        self.labels['progress_text'] = Gtk.Label(label="0%")
-        self.labels['progress_text'].get_style_context().add_class("printing-progress-text")
-        box.add(self.labels['progress_text'])
-
-        overlay = Gtk.Overlay(hexpand=True)
-        overlay.set_size_request(*(self._gtk.font_size * 5,) * 2)
-        overlay.add(self.labels['darea'])
-        overlay.add_overlay(box)
-        self.grid.attach(overlay, 0, 0, 1, 1)
-
-        self.labels['thumbnail'] = self._gtk.Button("file")
-        self.labels['thumbnail'].connect("clicked", self.show_fullscreen_thumbnail)
-        self.labels['info_grid'] = Gtk.Grid()
-        self.labels['info_grid'].attach(self.labels['thumbnail'], 0, 0, 1, 1)
         self.current_extruder = self._printer.get_stat("toolhead", "extruder")
-        if self.current_extruder:
-            diameter = float(self._printer.get_config_section(self.current_extruder)['filament_diameter'])
-            self.fila_section = pi * ((diameter / 2) ** 2)
+        self.animation_timeout = None
+        self.update_timeout = None
+        
+        # State & Pause/Resume Synchronization
+        self._pending_state = None
+        self._pending_state_time = 0
+        self.pause_reason = ""
+        self.is_manual_pause = False
+        self.is_resuming = False
+        self.filament_warning_active = False
 
-        self.buttons = {}
-        self.create_buttons()
-        self.buttons['button_grid'] = Gtk.Grid(row_homogeneous=True, column_homogeneous=True, vexpand=False)
-        self.grid.attach(self.buttons['button_grid'], 0, 3, 4, 1)
-
-        self.create_status_grid()
-        self.create_extrusion_grid()
-        self.create_time_grid()
-        self.create_move_grid()
-        self.grid.attach(self.labels['info_grid'], 0, 1, 4, 2)
-        self.switch_info(info=self.status_grid)
-        self.content.add(self.grid)
-
-    def create_status_grid(self, widget=None):
-        buttons = {
-            'speed': self._gtk.Button("speed+", "-", None, self.bts, Gtk.PositionType.LEFT, 1),
-            'z': self._gtk.Button("home-z", "-", None, self.bts, Gtk.PositionType.LEFT, 1),
-            'extrusion': self._gtk.Button("extrude", "-", None, self.bts, Gtk.PositionType.LEFT, 1),
-            'fan': self._gtk.Button("fan", "-", None, self.bts, Gtk.PositionType.LEFT, 1),
-            'elapsed': self._gtk.Button("clock", "-", None, self.bts, Gtk.PositionType.LEFT, 1),
-            'left': self._gtk.Button("hourglass", "-", None, self.bts, Gtk.PositionType.LEFT, 1),
+        # CSS styling for popup and status label
+        css_data = """
+        .printing-status,
+        .status-paused {
+            font-weight: bold;
         }
-        for button in buttons:
-            buttons[button].set_halign(Gtk.Align.START)
-        buttons['fan'].connect("clicked", self.menu_item_clicked, {"panel": "fan"})
-        self.buttons.update(buttons)
+        .message_popup_echo {
+            background-color: #27ae60;
+        }
+        .message_popup_echo,
+        .message_popup_echo label {
+            color: #ffffff;
+            font-weight: bold;
+        }
+        """
+        provider = Gtk.CssProvider()
+        provider.load_from_data(css_data.encode())
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(),
+            provider,
+            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
+        
+        # Numpad overlay state
+        self.numpad_visible = False
+        self.numpad_overlay = None
+        self.active_heater = None
 
-        self.buttons['extruder'] = {}
-        for i, extruder in enumerate(self._printer.get_tools()):
-            self.labels[extruder] = Gtk.Label(label="-")
-            self.buttons['extruder'][extruder] = self._gtk.Button(f"extruder-{i}", "", None, self.bts,
-                                                                  Gtk.PositionType.LEFT, 1)
-            self.buttons['extruder'][extruder].set_label(self.labels[extruder].get_text())
-            self.buttons['extruder'][extruder].connect("clicked", self.menu_item_clicked,
-                                                       {"panel": "temperature",
-                                                        'extra': extruder})
-            self.buttons['extruder'][extruder].set_halign(Gtk.Align.START)
+        # Speed Backend Variables
+        self.speed = 100
+        self.speed_factor = 1.0
+        self.vel = 0.0
+        self.req_speed = 0
+        self.mms = _("mm/s")
+        
+        self.labels = {}
+        self.buttons = {}
 
-        self.labels['temp_grid'] = Gtk.Grid()
-        nlimit = 2 if self._screen.width <= 500 else 3
-        n = 0
-        if nlimit > 2 and len(self._printer.get_tools()) == 2:
-            for extruder in self.buttons['extruder']:
-                self.labels['temp_grid'].attach(self.buttons['extruder'][extruder], n, 0, 1, 1)
-                n += 1
+        # --- UI LAYOUT (Make3D) ---
+        sc = self._screen
+        S = lambda k: m3d.S(sc, k)  # noqa: E731
+        portrait = sc.vertical_mode
+        compact = sc.height <= 360
+        self.time_left_s = None
+
+        root = m3d.box(portrait, S(.9), "m3d-job")
+        root.set_hexpand(True)
+        root.set_vexpand(True)
+
+        # left: progress ring with the G-code picture inside, % and layer under it
+        left = m3d.box(True, S(.15))
+        self.ring = m3d.Ring(sc)
+        avail_h = sc.height - m3d.fs(sc) * (5.6 if compact else 6.4)
+        ring_d = int(min(avail_h * (.42 if portrait else .74), sc.width * (.5 if portrait else .3)))
+        self.ring.set_size_request(ring_d, ring_d)
+        self.ring.set_hexpand(False)
+        self.ring.set_vexpand(False)
+        self.ring.set_halign(Gtk.Align.CENTER)
+        left.pack_start(self.ring, False, False, 0)
+        self.labels['progress_text'] = m3d.label("0%", "m3d-pct")
+        self.labels['layer'] = m3d.label("", "m3d-layer")
+        left.pack_start(self.labels['progress_text'], False, False, 0)
+        left.pack_start(self.labels['layer'], False, False, 0)
+        left.set_valign(Gtk.Align.CENTER)
+
+        # right: name / time, stats, controls
+        right = m3d.box(True, S(.55))
+        right.set_hexpand(True)
+        right.set_valign(Gtk.Align.CENTER)
+
+        jtop = m3d.box(False, S(.6))
+        jtext = m3d.box(True, 0)
+        jtext.set_hexpand(True)
+        namerow = m3d.box(False, S(.5))
+        self.labels['file'] = m3d.label("Filename", "m3d-fname", xalign=0, ellipsize=True)
+        self.labels['file'].set_hexpand(True)
+        namerow.pack_start(self.labels['file'], True, True, 0)
+        jtext.pack_start(namerow, False, False, 0)
+        self.labels['when'] = m3d.label("--", "m3d-when", xalign=0, ellipsize=True)
+        jtext.pack_start(self.labels['when'], False, False, 0)
+        subrow = m3d.box(False, S(.6))
+        self.labels['lcdmessage'] = m3d.label(_("Printing"), "m3d-status", xalign=0, ellipsize=True)
+        self.labels['details_info'] = m3d.label("", "m3d-sub", xalign=0, ellipsize=True)
+        subrow.pack_start(self.labels['lcdmessage'], False, False, 0)
+        subrow.pack_start(self.labels['details_info'], False, False, 0)
+        jtext.pack_start(subrow, False, False, 0)
+        jtop.pack_start(jtext, True, True, 0)
+
+        self.buttons['objects'] = Gtk.Button(can_focus=False)
+        m3d.cls(self.buttons['objects'], "m3d-btn", "m3d-objbtn")
+        ob = m3d.box(True, S(.1))
+        ob.pack_start(m3d.image(sc, "exclude", S(1.5)), False, False, 0)
+        self.labels['obj_count'] = m3d.label("", "m3d-objcount")
+        ob.pack_start(self.labels['obj_count'], False, False, 0)
+        ob.pack_start(m3d.label(_("objects"), "m3d-objword"), False, False, 0)
+        self.buttons['objects'].add(ob)
+        self.buttons['objects'].set_valign(Gtk.Align.START)
+        self.buttons['objects'].connect("clicked", self.open_exclude)
+        self.buttons['objects'].set_no_show_all(True)
+        for w in ob.get_children():
+            w.show()
+        ob.show()
+        jtop.pack_start(self.buttons['objects'], False, False, 0)
+        right.pack_start(jtop, False, False, 0)
+
+        # stats 2 x 2: nozzle, bed, speed, flow (fan and Z offset are not shown)
+        stats = Gtk.Grid(row_spacing=S(.35), column_homogeneous=True, row_homogeneous=True)
+        m3d.cls(stats, "m3d-stats")
+        for key in ("fan", "z"):  # still updated by the status code, never shown
+            for part in ("k", "v", "u"):
+                self.labels[f"{key}_{part}"] = Gtk.Label()
+        cells = [("noz", "nozzle", _("Nozzle")), ("bed", "bed", _("Bed")),
+                 ("spd", "speed+", _("Speed")), ("flow", "flow+", _("Flow"))]
+        ncol = 2
+        for i, (key, icon, name) in enumerate(cells):
+            cell = m3d.box(True, 0, "m3d-stat", "first" if i % ncol == 0 else None)
+            k = m3d.box(False, S(.25))
+            k.pack_start(m3d.image(sc, icon, S(.95), m3d.pal(sc)["muted"]), False, False, 0)
+            self.labels[f"{key}_k"] = m3d.label(name, "m3d-k", xalign=0)
+            k.pack_start(self.labels[f"{key}_k"], False, False, 0)
+            cell.pack_start(k, False, False, 0)
+            v = m3d.box(False, S(.2))
+            self.labels[f"{key}_v"] = m3d.label("--", "m3d-v", xalign=0)
+            self.labels[f"{key}_u"] = m3d.label("", "m3d-u", xalign=0)
+            self.labels[f"{key}_u"].set_valign(Gtk.Align.END)
+            self.labels[f"{key}_u"].set_margin_bottom(S(.12))
+            v.pack_start(self.labels[f"{key}_v"], False, False, 0)
+            v.pack_start(self.labels[f"{key}_u"], False, False, 0)
+            cell.pack_start(v, False, False, 0)
+            stats.attach(cell, i % ncol, i // ncol, 1, 1)
+        right.pack_start(stats, False, False, 0)
+
+        # controls 2 x 2 (filled by show_buttons_for_state)
+        self.create_buttons()
+        self.buttons['button_grid'] = Gtk.Grid(row_spacing=S(.45), column_spacing=S(.45),
+                                               row_homogeneous=True, column_homogeneous=True)
+        self.buttons['button_grid'].set_hexpand(True)
+        right.pack_start(self.buttons['button_grid'], False, False, 0)
+
+        # fixed left column: changing text on the right (time, message) never shifts the layout
+        if not portrait:
+            left.set_size_request(int(sc.width * .34), -1)
+        root.pack_start(left, False, False, 0)
+        right.set_size_request(1, -1)
+        root.pack_start(right, True, True, 0)
+
+        state = self._printer.get_stat("print_stats", "state")
+        self.state = state if (isinstance(state, str) and state) else "standby"
+        self.show_buttons_for_state()
+
+        # Dummy widgets other code may still touch
+        self.progress_bar = Gtk.ProgressBar()
+        for name in ('extrusion', 'fan', 'elapsed', 'z', 'speed'):
+            self.buttons[name] = Gtk.Button()
+        self.labels['thumbnail'] = Gtk.Image()
+        self.status_grid = Gtk.Grid()
+
+        self.content.add(root)
+        self.content.show_all()
+
+    def show_numpad(self, widget, device):
+        if self.numpad_visible:
+            self.hide_numpad()
+            
+        current_ext = self.current_extruder if isinstance(self.current_extruder, str) and self.current_extruder else "extruder"
+        device_name = current_ext if device in ["extruder", "nozzle"] else device
+        self.active_heater = device_name
+        
+        self.keypad = Keypad(self._screen, self.change_target_temp, self.calibrate_pid, self.hide_numpad)
+        self.keypad.show_pid(True)
+        self.keypad.clear()
+        
+        if device_name == "heater_bed":
+            icon_name = "bed"
+            label_text = _("Bed")
         else:
-            self.current_extruder = self._printer.get_stat("toolhead", "extruder")
-            if self.current_extruder:
-                self.labels['temp_grid'].attach(self.buttons['extruder'][self.current_extruder], n, 0, 1, 1)
-                n += 1
-        self.buttons['heater'] = {}
-        for dev in self._printer.get_heaters():
-            if n >= nlimit:
-                break
-            if dev == "heater_bed":
-                self.buttons['heater'][dev] = self._gtk.Button("bed", "", None, self.bts, Gtk.PositionType.LEFT, 1)
-            else:
-                self.buttons['heater'][dev] = self._gtk.Button("heater", "", None, self.bts, Gtk.PositionType.LEFT, 1)
-            self.labels[dev] = Gtk.Label(label="-")
+            icon_name = "extruder"
+            label_text = _("Nozzle")
+            
+        left_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=15)
+        left_box.set_valign(Gtk.Align.CENTER)
+        left_box.set_halign(Gtk.Align.CENTER)
+        left_box.set_hexpand(True)
+        left_box.set_vexpand(True)
+        
+        large_icon = self._gtk.Image(icon_name, 120, 120)
+        large_icon.set_halign(Gtk.Align.CENTER)
+        left_box.pack_start(large_icon, False, False, 0)
+        
+        large_lbl = Gtk.Label(label=label_text)
+        large_lbl.get_style_context().add_class("keypad-left-lbl")
+        large_lbl.set_halign(Gtk.Align.CENTER)
+        left_box.pack_start(large_lbl, False, False, 0)
+        
+        actual = self._printer.get_stat(device_name, "temperature")
+        target = self._printer.get_stat(device_name, "target")
+        actual = float(actual) if isinstance(actual, (int, float)) else 0.0
+        target = float(target) if isinstance(target, (int, float)) else 0.0
+        
+        if target > 0:
+            temp_text = f"{actual:.0f} / {target:.0f} \u00b0C"
+        else:
+            temp_text = f"{actual:.0f} \u00b0C"
+            
+        numpad_temp_lbl = Gtk.Label(label=temp_text)
+        numpad_temp_lbl.get_style_context().add_class("keypad-temp-lbl")
+        numpad_temp_lbl.set_halign(Gtk.Align.CENTER)
+        left_box.pack_start(numpad_temp_lbl, False, False, 0)
+        self.labels["numpad_temp"] = numpad_temp_lbl
+        
+        self.numpad_overlay = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=25)
+        self.numpad_overlay.get_style_context().add_class("keypad-popup-overlay")
+        self.numpad_overlay.set_hexpand(True)
+        self.numpad_overlay.set_vexpand(True)
+        self.numpad_overlay.set_margin_top(10)
+        self.numpad_overlay.set_margin_bottom(10)
+        self.numpad_overlay.set_margin_left(15)
+        self.numpad_overlay.set_margin_right(15)
+        
+        self.numpad_overlay.pack_start(left_box, True, True, 0)
+        self.numpad_overlay.pack_start(self.keypad, True, True, 0)
+        
+        self.content.remove(self.main_vbox)
+        self.content.add(self.numpad_overlay)
+        self.content.show_all()
+        self.numpad_visible = True
 
-            self.buttons['heater'][dev].set_label(self.labels[dev].get_text())
-            self.buttons['heater'][dev].connect("clicked", self.menu_item_clicked,
-                                                {"panel": "temperature", "extra": dev})
-            self.buttons['heater'][dev].set_halign(Gtk.Align.START)
-            self.labels['temp_grid'].attach(self.buttons['heater'][dev], n, 0, 1, 1)
-            n += 1
-        extra_item = not self._show_heater_power
-        if self.ks_printer_cfg is not None:
-            titlebar_items = self.ks_printer_cfg.get("titlebar_items", "")
-            if titlebar_items is not None:
-                titlebar_items = [str(i.strip()) for i in titlebar_items.split(',')]
-                logging.info(f"Titlebar items: {titlebar_items}")
-                for device in self._printer.get_temp_sensors():
-                    name = " ".join(device.split(" ")[1:])
-                    for item in titlebar_items:
-                        if name == item:
-                            if extra_item:
-                                extra_item = False
-                                nlimit += 1
-                            if n >= nlimit:
-                                break
-                            self.buttons['heater'][device] = self._gtk.Button("heat-up", "", None, self.bts,
-                                                                              Gtk.PositionType.LEFT, 1)
-                            self.labels[device] = Gtk.Label(label="-")
-                            self.buttons['heater'][device].set_label(self.labels[device].get_text())
-                            self.buttons['heater'][device].connect("clicked", self.menu_item_clicked,
-                                                                   {"panel": "temperature"})
-                            self.buttons['heater'][device].set_halign(Gtk.Align.START)
-                            self.labels['temp_grid'].attach(self.buttons['heater'][device], n, 0, 1, 1)
-                            n += 1
-                            break
+    def hide_numpad(self, widget=None):
+        if self.numpad_visible and self.numpad_overlay:
+            self.content.remove(self.numpad_overlay)
+            self.content.add(self.main_vbox)
+            self.content.show_all()
+            self.numpad_visible = False
 
-        szfe = Gtk.Grid(column_homogeneous=True)
-        szfe.attach(self.buttons['speed'], 0, 0, 3, 1)
-        szfe.attach(self.buttons['z'], 2, 0, 2, 1)
-        if self._printer.get_tools():
-            szfe.attach(self.buttons['extrusion'], 0, 1, 3, 1)
-        if self._printer.get_fans():
-            szfe.attach(self.buttons['fan'], 2, 1, 2, 1)
-
-        info = Gtk.Grid(row_homogeneous=True)
-        info.get_style_context().add_class("printing-info")
-        info.attach(self.labels['temp_grid'], 0, 0, 1, 1)
-        info.attach(szfe, 0, 1, 1, 2)
-        info.attach(self.buttons['elapsed'], 0, 3, 1, 1)
-        info.attach(self.buttons['left'], 0, 4, 1, 1)
-        self.status_grid = info
-
-    def create_extrusion_grid(self, widget=None):
-        goback = self._gtk.Button("back", None, "color1", self.bts, Gtk.PositionType.TOP, False)
-        goback.connect("clicked", self.switch_info, self.status_grid)
-        goback.set_hexpand(False)
-        goback.get_style_context().add_class("printing-info")
-
-        info = Gtk.Grid(hexpand=True, vexpand=True, halign=Gtk.Align.START)
-        info.get_style_context().add_class("printing-info-secondary")
-        info.attach(goback, 0, 0, 1, 6)
-        info.attach(self.labels['flow'], 1, 0, 1, 1)
-        info.attach(self.labels['extrude_factor'], 2, 0, 1, 1)
-        info.attach(self.labels['flowrate_lbl'], 1, 1, 1, 1)
-        info.attach(self.labels['flowrate'], 2, 1, 1, 1)
-        info.attach(self.labels['pa_lbl'], 1, 2, 1, 1)
-        info.attach(self.labels['advance'], 2, 2, 1, 1)
-        info.attach(self.labels['fila_used_lbl'], 1, 3, 1, 1)
-        info.attach(self.labels['filament_used'], 2, 3, 1, 1)
-        info.attach(self.labels['fila_total_lbl'], 1, 4, 1, 1)
-        info.attach(self.labels['filament_total'], 2, 4, 1, 1)
-        self.extrusion_grid = info
-        self.buttons['extrusion'].connect("clicked", self.switch_info, self.extrusion_grid)
-
-    def create_move_grid(self, widget=None):
-        goback = self._gtk.Button("back", None, "color2", self.bts, Gtk.PositionType.TOP, False)
-        goback.connect("clicked", self.switch_info, self.status_grid)
-        goback.set_hexpand(False)
-        goback.get_style_context().add_class("printing-info")
-
-        pos_box = Gtk.Box(spacing=5)
-        pos_box.add(self.labels['pos_x'])
-        pos_box.add(self.labels['pos_y'])
-        pos_box.add(self.labels['pos_z'])
-
-        info = Gtk.Grid(hexpand=True, vexpand=True, halign=Gtk.Align.START)
-        info.get_style_context().add_class("printing-info-secondary")
-        info.attach(goback, 0, 0, 1, 6)
-        info.attach(self.labels['speed_lbl'], 1, 0, 1, 1)
-        info.attach(self.labels['req_speed'], 2, 0, 1, 1)
-        info.attach(self.labels['accel_lbl'], 1, 1, 1, 1)
-        info.attach(self.labels['max_accel'], 2, 1, 1, 1)
-        info.attach(pos_box, 1, 2, 2, 1)
-        info.attach(self.labels['zoffset_lbl'], 1, 3, 1, 1)
-        info.attach(self.labels['zoffset'], 2, 3, 1, 1)
-        info.attach(self.labels['height_lbl'], 1, 4, 1, 1)
-        info.attach(self.labels['height'], 2, 4, 1, 1)
-        info.attach(self.labels['layer_lbl'], 1, 5, 1, 1)
-        info.attach(self.labels['layer'], 2, 5, 1, 1)
-        self.move_grid = info
-        self.buttons['z'].connect("clicked", self.switch_info, self.move_grid)
-        self.buttons['speed'].connect("clicked", self.switch_info, self.move_grid)
-
-    def create_time_grid(self, widget=None):
-        goback = self._gtk.Button("back", None, "color3", self.bts, Gtk.PositionType.TOP, False)
-        goback.connect("clicked", self.switch_info, self.status_grid)
-        goback.set_hexpand(False)
-
-        info = Gtk.Grid()
-        info.get_style_context().add_class("printing-info-secondary")
-        info.attach(goback, 0, 0, 1, 6)
-        info.attach(self.labels['elapsed'], 1, 0, 1, 1)
-        info.attach(self.labels['duration'], 2, 0, 1, 1)
-        info.attach(self.labels['left'], 1, 1, 1, 1)
-        info.attach(self.labels['time_left'], 2, 1, 1, 1)
-        info.attach(self.labels['total'], 1, 2, 1, 1)
-        info.attach(self.labels['est_time'], 2, 2, 1, 1)
-        info.attach(self.labels['slicer'], 1, 3, 1, 1)
-        info.attach(self.labels['slicer_time'], 2, 3, 1, 1)
-        info.attach(self.labels['file_tlbl'], 1, 4, 1, 1)
-        info.attach(self.labels['file_time'], 2, 4, 1, 1)
-        info.attach(self.labels['fila_tlbl'], 1, 5, 1, 1)
-        info.attach(self.labels['filament_time'], 2, 5, 1, 1)
-        self.time_grid = info
-        self.buttons['elapsed'].connect("clicked", self.switch_info, self.time_grid)
-        self.buttons['left'].connect("clicked", self.switch_info, self.time_grid)
-
-    def switch_info(self, widget=None, info=None):
-        if not info:
-            logging.debug("No info to attach")
+    def change_target_temp(self, temp):
+        if not self.active_heater:
             return
-        if self._screen.vertical_mode:
-            self.labels['info_grid'].remove_row(1)
-            self.labels['info_grid'].attach(info, 0, 1, 1, 1)
+        device = self.active_heater
+        if device == "heater_bed":
+            self._screen._ws.klippy.set_bed_temp(temp)
         else:
-            self.labels['info_grid'].remove_column(1)
-            self.labels['info_grid'].attach(info, 1, 0, 1, 1)
-        self.labels['info_grid'].show_all()
+            self._screen._ws.klippy.set_tool_temp(self._printer.get_tool_number(device), temp)
+        if self.numpad_visible:
+            self.hide_numpad()
 
-    def on_draw(self, da, ctx):
-        w = da.get_allocated_width()
-        h = da.get_allocated_height()
-        r = min(w, h) * .42
-
-        ctx.set_source_rgb(0.13, 0.13, 0.13)
-        ctx.set_line_width(self._gtk.font_size * .75)
-        ctx.translate(w / 2, h / 2)
-        ctx.arc(0, 0, r, 0, 2 * pi)
-        ctx.stroke()
-        ctx.set_source_rgb(0.718, 0.110, 0.110)
-        ctx.arc(0, 0, r, 3 / 2 * pi, 3 / 2 * pi + (self.progress * 2 * pi))
-        ctx.stroke()
-
-    def activate(self):
-        if self.flow_timeout is None:
-            self.flow_timeout = GLib.timeout_add_seconds(2, self.update_flow)
-        if self.animation_timeout is None:
-            self.animation_timeout = GLib.timeout_add(500, self.animate_label)
-
-    def deactivate(self):
-        if self.flow_timeout is not None:
-            GLib.source_remove(self.flow_timeout)
-            self.flow_timeout = None
-        if self.animation_timeout is not None:
-            GLib.source_remove(self.animation_timeout)
-            self.animation_timeout = None
+    def calibrate_pid(self, widget=None):
+        if not self.active_heater:
+            return
+        device = self.active_heater
+        target = 60 if device == "heater_bed" else 200
+        script = f"PID_CALIBRATE HEATER={device} TARGET={target}"
+        self._screen._send_action(widget, "printer.gcode.script", {"script": script})
+        if self.numpad_visible:
+            self.hide_numpad()
 
     def create_buttons(self):
+        sc = self._screen
+        white = "#ffffff"
 
-        self.buttons = {
-            'cancel': self._gtk.Button("stop", _("Cancel"), "color2"),
-            'control': self._gtk.Button("settings", _("Settings"), "color3"),
-            'fine_tune': self._gtk.Button("fine-tune", _("Fine Tuning"), "color4"),
-            'menu': self._gtk.Button("complete", _("Main Menu"), "color4"),
-            'pause': self._gtk.Button("pause", _("Pause"), "color1"),
-            'restart': self._gtk.Button("refresh", _("Restart"), "color3"),
-            'resume': self._gtk.Button("resume", _("Resume"), "color1"),
-            'save_offset_probe': self._gtk.Button("home-z", _("Save Z") + "\n" + "Probe", "color1"),
-            'save_offset_endstop': self._gtk.Button("home-z", _("Save Z") + "\n" + "Endstop", "color2"),
-        }
+        def ctrl(icon, text, *cls_, color=None):
+            return m3d.button(sc, icon, text, "m3d-ctrl", *cls_, icon_size=1.5, color=color)
+
+        self.buttons['pause'] = ctrl("pause", _("Pause"))
+        self.buttons['resume'] = ctrl("resume", _("Resume"), "primary")
+        self.buttons['cancel'] = ctrl("stop", _("Stop"), "danger", color=m3d.pal(sc)["err"])
+        self.buttons['zoffset'] = ctrl("home-z", _("Z offset"))
+        self.buttons['fine_tune'] = ctrl("spd-normal", _("Speed"))
+        self.labels['speed_mode'] = m3d.label("", "m3d-mode")
+        self.buttons['fine_tune'].get_child().pack_start(self.labels['speed_mode'], False, False, 0)
+        self.buttons['menu'] = ctrl("home", _("Home"))
+        self.buttons['restart'] = ctrl("refresh", _("Print again"), "primary", color=white)
+        self.buttons['save_offset_probe'] = ctrl("home-z", _("Save Z"))
+        self.buttons['save_offset_endstop'] = ctrl("home-z", _("Save Z"))
+        self.buttons['save_config'] = ctrl("complete", _("Save Z"))
+        self.buttons['save_config'].connect("clicked", self.save_pending_config)
+
         self.buttons['cancel'].connect("clicked", self.cancel)
-        self.buttons['control'].connect("clicked", self._screen._go_to_submenu, "")
-        self.buttons['fine_tune'].connect("clicked", self.menu_item_clicked, {
-            "panel": "fine_tune"})
+        self.buttons['fine_tune'].connect("clicked", self.show_speed_sheet)
+        self.buttons['zoffset'].connect("clicked", self.open_zoffset)
         self.buttons['menu'].connect("clicked", self.close_panel)
         self.buttons['pause'].connect("clicked", self.pause)
         self.buttons['restart'].connect("clicked", self.restart)
         self.buttons['resume'].connect("clicked", self.resume)
         self.buttons['save_offset_probe'].connect("clicked", self.save_offset, "probe")
         self.buttons['save_offset_endstop'].connect("clicked", self.save_offset, "endstop")
+
+    # ---- Make3D screens opened from here
+    def open_zoffset(self, widget):
+        self._screen.show_panel("zoffset", _("Z offset"))
+
+    def open_exclude(self, widget):
+        self._screen.show_panel("exclude", _("Exclude objects"))
+
+    def show_speed_sheet(self, widget):
+        sc = self._screen
+        S = lambda k: m3d.S(sc, k)  # noqa: E731
+        grid = Gtk.Grid(row_spacing=S(.5), column_spacing=S(.5), column_homogeneous=True, row_homogeneous=True)
+        grid.set_vexpand(True)
+        cols = 2 if sc.vertical_mode else 4
+        cur = self.speed
+        for i, (key, name, pct, icon) in enumerate(m3d.SPEED_MODES):
+            b = m3d.button(sc, icon, _(name), "m3d-mode-btn", "selected" if cur == pct else None,
+                           icon_size=2.6, vertical=True)
+            b.get_child().pack_start(m3d.label(f"{pct}%", "m3d-pctlbl"), False, False, 0)
+            b.connect("clicked", self.set_speed_mode, pct)
+            grid.attach(b, i % cols, i // cols, 1, 1)
+        buttons = [{"name": _("Close"), "response": Gtk.ResponseType.CANCEL}]
+        self._speed_dialog = m3d.sheet(sc, _("Print speed"), grid, buttons,
+                                       lambda d, r: self._gtk.remove_dialog(d))
+
+    def set_speed_mode(self, widget, pct):
+        self._screen._ws.klippy.gcode_script(f"M220 S{pct}")
+        self.speed = pct
+        self.speed_factor = pct / 100
+        self.update_speed_button()
+        if getattr(self, "_speed_dialog", None) is not None:
+            self._gtk.remove_dialog(self._speed_dialog)
+            self._speed_dialog = None
+
+    def update_speed_button(self):
+        mode = next((m for m in m3d.SPEED_MODES if m[2] == self.speed), None)
+        self.labels['speed_mode'].set_text(_(mode[1]) if mode else f"{self.speed}%")
+        m3d.set_button_icon(self._screen, self.buttons['fine_tune'], mode[3] if mode else "spd-normal", 1.5)
 
     def save_offset(self, widget, device):
         sign = "+" if self.zoffset > 0 else "-"
@@ -383,14 +415,17 @@ class Panel(ScreenPanel):
         if device == "probe":
             msg = _("Apply %s%.3f offset to Probe?") % (sign, abs(self.zoffset))
             if probe := self._printer.get_probe():
-                saved_z_offset = probe['z_offset']
+                saved_z_offset = probe.get('z_offset') if isinstance(probe, dict) else None
         elif device == "endstop":
             msg = _("Apply %s%.3f offset to Endstop?") % (sign, abs(self.zoffset))
-            if 'stepper_z' in self._printer.get_config_section_list():
-                saved_z_offset = self._printer.get_config_section('stepper_z')['position_endstop']
-            elif 'stepper_a' in self._printer.get_config_section_list():
-                saved_z_offset = self._printer.get_config_section('stepper_a')['position_endstop']
-        if saved_z_offset:
+            cfg_sections = self._printer.get_config_section_list()
+            if 'stepper_z' in cfg_sections:
+                sec = self._printer.get_config_section('stepper_z')
+                saved_z_offset = sec.get('position_endstop') if isinstance(sec, dict) else None
+            elif 'stepper_a' in cfg_sections:
+                sec = self._printer.get_config_section('stepper_a')
+                saved_z_offset = sec.get('position_endstop') if isinstance(sec, dict) else None
+        if saved_z_offset is not None:
             msg += "\n\n" + _("Saved offset: %s") % saved_z_offset
         label.set_label(msg)
         buttons = [
@@ -399,276 +434,251 @@ class Panel(ScreenPanel):
         ]
         self._gtk.Dialog(_("Save Z"), buttons, label, self.save_confirm, device)
 
+    def save_pending_config(self, widget):
+        buttons = [{"name": _("Save"), "response": Gtk.ResponseType.OK, "style": "dialog-primary"},
+                   {"name": _("Cancel"), "response": Gtk.ResponseType.CANCEL}]
+        m3d.sheet(self._screen, _("Write the new Z offset to printer.cfg?"), _("Klipper restarts after saving."),
+                  buttons, self._save_pending_response)
+
+    def _save_pending_response(self, dialog, response_id):
+        self._gtk.remove_dialog(dialog)
+        if response_id == Gtk.ResponseType.OK:
+            self._screen.m3d_pending_save = False
+            self._screen._ws.klippy.gcode_script("SAVE_CONFIG")
+
     def save_confirm(self, dialog, response_id, device):
         self._gtk.remove_dialog(dialog)
         if response_id == Gtk.ResponseType.APPLY:
             if device == "probe":
                 self._screen._ws.klippy.gcode_script("Z_OFFSET_APPLY_PROBE")
-            if device == "endstop":
+            elif device == "endstop":
                 self._screen._ws.klippy.gcode_script("Z_OFFSET_APPLY_ENDSTOP")
             self._screen._ws.klippy.gcode_script("SAVE_CONFIG")
 
-    def restart(self, widget):
-        if self.filename:
-            self.disable_button("restart")
-            if self.state == "error":
-                self._screen._ws.klippy.gcode_script("SDCARD_RESET_FILE")
-            self._screen._ws.klippy.print_start(self.filename)
-            logging.info(f"Starting print: {self.filename}")
-            self.new_print()
+    def show_buttons_for_state(self):
+        grid = self.buttons['button_grid']
+        for child in grid.get_children():
+            grid.remove(child)
+        if self.state in ("printing", "paused"):
+            first = self.buttons['resume'] if self.state == "paused" else self.buttons['pause']
+            layout = [first, self.buttons['cancel'], self.buttons['zoffset'], self.buttons['fine_tune']]
+            self.can_close = False
         else:
-            logging.info(f"Could not restart {self.filename}")
+            layout = []
+            if self.filename:
+                layout.append(self.buttons['restart'])
+            offset = self._printer.get_stat("gcode_move", "homing_origin")
+            zoffset = float(offset[2]) if (isinstance(offset, (list, tuple)) and len(offset) > 2) else self.zoffset
+            if getattr(self._screen, "m3d_pending_save", False):
+                # Z offset was saved while printing: only SAVE_CONFIG is left to do
+                layout.append(self.buttons['save_config'])
+            elif zoffset != 0:
+                if "Z_OFFSET_APPLY_ENDSTOP" in self._printer.available_commands:
+                    layout.append(self.buttons['save_offset_endstop'])
+                elif "Z_OFFSET_APPLY_PROBE" in self._printer.available_commands:
+                    layout.append(self.buttons['save_offset_probe'])
+            if self.state != "cancelling":
+                layout.append(self.buttons['menu'])
+                self.can_close = True
+        for i, b in enumerate(layout):
+            b.set_sensitive(True)
+            b.set_hexpand(True)
+            b.set_size_request(-1, m3d.S(self._screen, 2.9 if self._screen.height > 360 else 2.5))
+            grid.attach(b, i % 2, i // 2, 1, 1)
+        grid.show_all()
+        self.ring.set_paused(self.state == "paused")
+        self.update_objects_button()
 
-    def resume(self, widget):
-        self._screen._ws.klippy.print_resume()
-        self._screen.show_all()
+    def update_objects_button(self):
+        objects = self._printer.get_stat("exclude_object", "objects")
+        objects = objects if isinstance(objects, list) else []
+        excluded = self._printer.get_stat("exclude_object", "excluded_objects")
+        excluded = excluded if isinstance(excluded, list) else []
+        show = len(objects) > 1 and self.state in ("printing", "paused")
+        self.buttons['objects'].set_visible(show)
+        if show:
+            self.labels['obj_count'].set_text(f"{len(objects) - len(excluded)}/{len(objects)}")
 
-    def pause(self, widget):
-        self.disable_button("pause", "resume")
-        self._screen._ws.klippy.print_pause()
-        self._screen.show_all()
-
-    def cancel(self, widget):
-        buttons = [
-            {"name": _("Cancel Print"), "response": Gtk.ResponseType.OK, "style": 'dialog-error'},
-            {"name": _("Go Back"), "response": Gtk.ResponseType.CANCEL, "style": 'dialog-info'}
-        ]
-        if len(self._printer.get_stat("exclude_object", "objects")) > 1:
-            buttons.insert(0, {"name": _("Exclude Object"), "response": Gtk.ResponseType.APPLY})
-        label = Gtk.Label(hexpand=True, vexpand=True, wrap=True)
-        label.set_markup(_("Are you sure you wish to cancel this print?"))
-        self._gtk.Dialog(_("Cancel"), buttons, label, self.cancel_confirm)
-
-    def cancel_confirm(self, dialog, response_id):
-        self._gtk.remove_dialog(dialog)
-        if response_id == Gtk.ResponseType.APPLY:
-            self.menu_item_clicked(None, {"panel": "exclude"})
+    def _check_and_update_state(self, new_state, msg=""):
+        if not new_state or not isinstance(new_state, str):
             return
-        if response_id == Gtk.ResponseType.CANCEL:
-            self.enable_button("pause", "cancel")
+
+        # If user hit Resume and nozzle is currently reheating or toolhead moving:
+        if self.is_resuming:
+            if new_state == "printing":
+                self.is_resuming = False
+                self._pending_state = None
+                self._screen.close_popup_message()
+            elif new_state in ["complete", "cancelled", "cancelling", "error"]:
+                self.is_resuming = False
+                self._pending_state = None
+                self._screen.close_popup_message()
+            elif new_state == "paused":
+                # Klipper is still in the middle of RESUME macro (heating nozzle or BASE_RESUME move)
+                # Stay in printing state, do not revert to paused, and do not trigger any runout popup!
+                return
+
+        # Do not switch to paused if print is already complete, cancelled, cancelling, or in standby
+        if self.state in ("complete", "cancelled", "cancelling", "standby") and new_state == "paused":
             return
-        logging.debug("Canceling print")
-        self.set_state("cancelling")
-        self.disable_button("pause", "resume", "cancel")
-        self._screen._ws.klippy.print_cancel()
 
-    def close_panel(self, widget=None):
-        if self.can_close:
-            logging.debug("Closing job_status panel")
-            self._screen.state_ready(wait=False)
+        # If user recently clicked pause/resume/cancel, respect pending state
+        if self._pending_state:
+            if new_state == self._pending_state:
+                self._pending_state = None
+            elif (time() - self._pending_state_time) < 3.0:
+                return
+            else:
+                self._pending_state = None
 
-    def enable_button(self, *args):
-        for arg in args:
-            self.buttons[arg].set_sensitive(True)
+        if new_state != self.state:
+            self.set_state(new_state, msg=msg)
 
-    def disable_button(self, *args):
-        for arg in args:
-            self.buttons[arg].set_sensitive(False)
+    def update_status_display(self):
+        if 'lcdmessage' not in self.labels:
+            return
 
-    def new_print(self):
-        self._screen.screensaver.close()
-        if "virtual_sdcard" in self._printer.data:
-            logging.info("resetting progress")
-            self._printer.data["virtual_sdcard"]["progress"] = 0
-        self.update_progress(0.0)
-        self.set_state("printing")
+        ctx = self.labels['lcdmessage'].get_style_context()
+        # m3d-st-* names: the theme's own ".error" class paints a red background (red on red)
+        for c in ("m3d-st-paused", "m3d-st-done", "m3d-st-error"):
+            ctx.remove_class(c)
+        if self.state == "complete":
+            ctx.add_class("m3d-st-done")
+        elif self.state in ("error", "cancelled", "cancelling"):
+            ctx.add_class("m3d-st-error")
+        elif self.state == "paused":
+            ctx.add_class("m3d-st-paused")
+
+        if self.state == "paused":
+            ctx.add_class("status-paused")
+            self.labels['lcdmessage'].set_label(self.pause_reason or _("Paused"))
+            self.labels['lcdmessage'].show()
+        elif self.state == "printing":
+            ctx.remove_class("status-paused")
+
+            disp_msg = self._printer.get_stat("display_status", "message")
+            if disp_msg:
+                clean_disp = str(disp_msg).strip()
+                lower_d = clean_disp.lower()
+                # If M117 was from pause/filament event, return to "Printing"
+                if any(k in lower_d for k in ["filament", "runout", "jam", "clog", "ready", "inserted", "paused", "pause"]):
+                    self.labels['lcdmessage'].set_label("Printing")
+                else:
+                    self.labels['lcdmessage'].set_label(clean_disp)
+            else:
+                self.labels['lcdmessage'].set_label("Printing")
+            self.labels['lcdmessage'].show()
+        elif self.state in ["complete", "cancelled", "cancelling", "error", "standby"]:
+            ctx.remove_class("status-paused")
+            self.labels['lcdmessage'].set_label(self.state.capitalize())
+            self.labels['lcdmessage'].show()
 
     def process_update(self, action, data):
         if action == "notify_gcode_response":
-            if "action:cancel" in data:
-                self.set_state("cancelled")
-            elif "action:paused" in data:
-                self.set_state("paused")
-            elif "action:resumed" in data:
-                self.set_state("printing")
+            if isinstance(data, str):
+                if "action:cancel" in data:
+                    self.set_state("cancelled")
+                elif "action:paused" in data:
+                    if not self.is_resuming:
+                        self._check_and_update_state("paused")
+                elif "action:resumed" in data:
+                    self.pause_reason = ""
+                    self.is_manual_pause = False
+                    self.is_resuming = False
+                    self.filament_warning_active = False
+                    self._screen.close_popup_message()
+                    self._check_and_update_state("printing")
+
+                # Detect filament runout / jam / pause messages in gcode responses
+                clean_data = data.strip()
+                if clean_data.startswith(("//", "!!", "echo:")):
+                    msg_body = clean_data.split(":", 1)[-1].strip() if ":" in clean_data else clean_data.lstrip("/! ").strip()
+                    lower_msg = msg_body.lower()
+                    if any(k in lower_msg for k in ["filament", "runout", "jam", "clog"]):
+                        # Only handle filament popups/warnings if printer is actually in PAUSED state
+                        if self.state != "paused" or self.is_resuming:
+                            return
+                        if any(k in lower_msg for k in ["inserted", "ready"]):
+                            if self.filament_warning_active:
+                                self.filament_warning_active = False
+                                self._screen.close_popup_message()
+                                self._screen.show_popup_message(msg_body, level=1)
+                        else:
+                            self.is_manual_pause = False
+                            self.filament_warning_active = True
+                        self.pause_reason = msg_body
+                        self.update_status_display()
             return
-        elif action == "notify_metadata_update" and data['filename'] == self.filename:
+        elif action == "notify_metadata_update" and isinstance(data, dict) and data.get('filename') == self.filename:
             self.get_file_metadata(response=True)
-        elif action != "notify_status_update":
             return
+        elif action == "notify_status_update" and isinstance(data, dict):
+            # 1. Update state from print_stats immediately
+            if "print_stats" in data:
+                ps = data["print_stats"]
+                if "state" in ps and isinstance(ps["state"], str):
+                    self._check_and_update_state(ps["state"], msg=str(ps.get("message") or ""))
+                if "message" in ps and ps["message"]:
+                    msg_str = str(ps["message"]).strip()
+                    lower_m = msg_str.lower()
+                    if any(k in lower_m for k in ["filament", "runout", "jam", "clog"]):
+                        # Only handle filament popups/warnings if printer is actually in PAUSED state
+                        if self.state == "paused" and not self.is_resuming:
+                            if any(k in lower_m for k in ["inserted", "ready"]):
+                                if self.filament_warning_active:
+                                    self.filament_warning_active = False
+                                    self._screen.close_popup_message()
+                                    self._screen.show_popup_message(msg_str, level=1)
+                            else:
+                                self.is_manual_pause = False
+                                self.filament_warning_active = True
+                            self.pause_reason = msg_str
+                            self.update_status_display()
 
-        for x in self._printer.get_temp_devices():
-            if x in data:
-                self.update_temp(
-                    x,
-                    self._printer.get_stat(x, "temperature"),
-                    self._printer.get_stat(x, "target"),
-                    self._printer.get_stat(x, "power"),
-                    digits=0
-                )
-                if x in self.buttons['extruder']:
-                    self.buttons['extruder'][x].set_label(self.labels[x].get_text())
-                elif x in self.buttons['heater']:
-                    self.buttons['heater'][x].set_label(self.labels[x].get_text())
+            # 2. Update M117 display messages immediately
+            if "display_status" in data and "message" in data["display_status"]:
+                disp_msg = data["display_status"]["message"]
+                if disp_msg:
+                    clean_disp = str(disp_msg).strip()
+                    lower_d = clean_disp.lower()
+                    if any(k in lower_d for k in ["filament", "runout", "jam", "clog"]):
+                        # Only handle filament popups/warnings if printer is actually in PAUSED state
+                        if self.state == "paused" and not self.is_resuming:
+                            if not any(k in lower_d for k in ["inserted", "ready"]):
+                                self.is_manual_pause = False
+                                self.pause_reason = clean_disp
+                                self.filament_warning_active = True
+                            else:
+                                # Filament resolved! Dismiss warning popup and show info popup
+                                if self.filament_warning_active:
+                                    self.filament_warning_active = False
+                                    self._screen.close_popup_message()
+                                    self._screen.show_popup_message(clean_disp, level=1)
+                                self.pause_reason = clean_disp
+                self.update_status_display()
 
-        if "display_status" in data and "message" in data["display_status"]:
-            if data['display_status']['message']:
-                self.labels['lcdmessage'].set_label(f"{data['display_status']['message']}")
-                self.labels['lcdmessage'].show()
-            else:
-                self.labels['lcdmessage'].hide()
-
-        if 'toolhead' in data:
-            if 'extruder' in data['toolhead'] and data['toolhead']['extruder'] != self.current_extruder:
-                self.labels['temp_grid'].remove_column(0)
-                self.labels['temp_grid'].insert_column(0)
-                self.current_extruder = data["toolhead"]["extruder"]
-                self.labels['temp_grid'].attach(self.buttons['extruder'][self.current_extruder], 0, 0, 1, 1)
-                self._screen.show_all()
-            if "max_accel" in data["toolhead"]:
-                self.labels['max_accel'].set_label(f"{data['toolhead']['max_accel']:.0f} {self.mms2}")
-        if 'extruder' in data and 'pressure_advance' in data['extruder']:
-            self.labels['advance'].set_label(f"{data['extruder']['pressure_advance']:.2f}")
-
-        if 'gcode_move' in data:
-            if 'gcode_position' in data['gcode_move']:
-                self.pos_z = round(float(data['gcode_move']['gcode_position'][2]), 2)
-                self.buttons['z'].set_label(
-                    f"Z: {self.pos_z:6.2f}{f'/{self.oheight}' if self.oheight > 0 else ''} "
-                    f"{f'{self.mm}' if self._screen.width > 500 else ''}"
-                )
-            if 'extrude_factor' in data['gcode_move']:
-                self.extrusion = round(float(data['gcode_move']['extrude_factor']) * 100)
-                self.labels['extrude_factor'].set_label(f"{self.extrusion:3}%")
-            if 'speed_factor' in data['gcode_move']:
-                self.speed = round(float(data['gcode_move']['speed_factor']) * 100)
-                self.speed_factor = float(data['gcode_move']['speed_factor'])
-                self.labels['speed_factor'].set_label(f"{self.speed:3}%")
-            if 'speed' in data['gcode_move']:
-                self.req_speed = round(float(data["gcode_move"]["speed"]) / 60 * self.speed_factor)
-                self.labels['req_speed'].set_label(
-                    f"{self.speed}% {self.vel:3.0f}/{self.req_speed:3.0f} "
-                    f"{f'{self.mms}' if self.vel < 1000 and self.req_speed < 1000 and self._screen.width > 500 else ''}"
-                )
-                self.buttons['speed'].set_label(self.labels['req_speed'].get_label())
-            if 'homing_origin' in data['gcode_move']:
-                self.zoffset = float(data['gcode_move']['homing_origin'][2])
-                self.labels['zoffset'].set_label(f"{self.zoffset:.3f} {self.mm}")
-        if 'motion_report' in data:
-            if 'live_position' in data['motion_report']:
-                self.labels['pos_x'].set_label(f"X: {data['motion_report']['live_position'][0]:6.2f}")
-                self.labels['pos_y'].set_label(f"Y: {data['motion_report']['live_position'][1]:6.2f}")
-                self.labels['pos_z'].set_label(f"Z: {data['motion_report']['live_position'][2]:6.2f}")
-                pos = data["motion_report"]["live_position"]
-                now = time()
-                if self.prev_pos is not None:
-                    interval = (now - self.prev_pos[1])
-                    # Calculate Flowrate
-                    evelocity = (pos[3] - self.prev_pos[0][3]) / interval
-                    self.flowstore.append(self.fila_section * evelocity)
-                self.prev_pos = [pos, now]
-            if 'live_velocity' in data['motion_report']:
-                self.vel = float(data["motion_report"]["live_velocity"])
-                self.labels['req_speed'].set_label(
-                    f"{self.speed}% {self.vel:3.0f}/{self.req_speed:3.0f} "
-                    f"{f'{self.mms}' if self.vel < 1000 and self.req_speed < 1000 and self._screen.width > 500 else ''}"
-                )
-                self.buttons['speed'].set_label(self.labels['req_speed'].get_label())
-            if 'live_extruder_velocity' in data['motion_report']:
-                self.flowstore.append(self.fila_section * float(data["motion_report"]["live_extruder_velocity"]))
-        fan_label = ""
-        for fan in self.fans:
-            self.fans[fan]['speed'] = f"{self._printer.get_fan_speed(fan) * 100:3.0f}%"
-            fan_label += f" {self.fans[fan]['name']}{self.fans[fan]['speed']}"
-        if fan_label:
-            self.buttons['fan'].set_label(fan_label[:12])
-        if "print_stats" in data:
-            if 'state' in data['print_stats']:
-                self.set_state(
-                    data["print_stats"]["state"],
-                    msg=f'{data["print_stats"]["message"] if "message" in data["print_stats"] else ""}'
-                )
-            if 'filename' in data['print_stats']:
-                self.update_filename(data['print_stats']["filename"])
-            if 'filament_used' in data['print_stats']:
-                self.labels['filament_used'].set_label(
-                    f"{float(data['print_stats']['filament_used']) / 1000:.1f} m"
-                )
-            if 'info' in data["print_stats"]:
-                if ('total_layer' in data['print_stats']['info']
-                        and data["print_stats"]['info']['total_layer'] is not None):
-                    self.labels['total_layers'].set_label(f"{data['print_stats']['info']['total_layer']}")
-                if ('current_layer' in data['print_stats']['info']
-                        and data['print_stats']['info']['current_layer'] is not None):
-                    self.labels['layer'].set_label(
-                        f"{data['print_stats']['info']['current_layer']} / "
-                        f"{self.labels['total_layers'].get_text()}"
-                    )
-            if 'total_duration' in data["print_stats"]:
-                self.labels["duration"].set_label(self.format_time(data["print_stats"]["total_duration"]))
-            if self.state in ["printing", "paused"]:
-                self.update_time_left()
-
-    def update_flow(self):
-        if not self.flowstore:
-            self.flowstore.append(0)
-        self.flowrate = median(self.flowstore)
-        self.flowstore = []
-        self.labels['flowrate'].set_label(f"{self.flowrate:.1f} {self.mms3}")
-        self.buttons['extrusion'].set_label(f"{self.extrusion:3}% {self.flowrate:5.1f} {self.mms3}")
-        return True
-
-    def update_time_left(self):
-        progress = (
-            max(self._printer.get_stat('virtual_sdcard', 'file_position') - self.file_metadata['gcode_start_byte'], 0)
-            / (self.file_metadata['gcode_end_byte'] - self.file_metadata['gcode_start_byte'])
-        ) if "gcode_start_byte" in self.file_metadata else self._printer.get_stat('virtual_sdcard', 'progress')
-
-        elapsed_label = f"{self.labels['elapsed'].get_text()}  {self.labels['duration'].get_text()}"
-        self.buttons['elapsed'].set_label(elapsed_label)
-        find_widget(self.buttons['elapsed'], Gtk.Label).set_ellipsize(Pango.EllipsizeMode.END)
-
-        last_time = self.file_metadata['last_time'] if "last_time" in self.file_metadata else 0
-        slicer_time = self.file_metadata['estimated_time'] if 'estimated_time' in self.file_metadata else 0
-        print_duration = float(self._printer.get_stat('print_stats', 'print_duration'))
-        if print_duration < 1:  # No-extrusion
-            if last_time:
-                print_duration = last_time * progress
-            elif slicer_time:
-                print_duration = slicer_time * progress
-            else:
-                print_duration = float(self._printer.get_stat('print_stats', 'total_duration'))
-
-        fila_used = float(self._printer.get_stat('print_stats', 'filament_used'))
-        if 'filament_total' in self.file_metadata and self.file_metadata['filament_total'] >= fila_used > 0:
-            filament_time = (print_duration / (fila_used / self.file_metadata['filament_total']))
-            self.labels["filament_time"].set_label(self.format_time(filament_time))
+    def format_short_time(self, seconds):
+        if seconds is None or seconds < 1:
+            return "--:--"
+        hours = int(seconds // 3600)
+        minutes = int(round((seconds % 3600) / 60))
+        if minutes >= 60:
+            hours += 1
+            minutes = 0
+        if hours > 0:
+            return f"{hours}h {minutes}m"
         else:
-            filament_time = 0
-        if progress > 0:
-            file_time = (print_duration / progress)
-            self.labels["file_time"].set_label(self.format_time(file_time))
-        else:
-            file_time = 0
-
-        estimated = 0
-        timeleft_type = self._config.get_config()['main'].get('print_estimate_method', 'auto')
-        if timeleft_type == "file":
-            estimated = file_time
-        elif timeleft_type == "filament":
-            estimated = filament_time
-        elif timeleft_type == "slicer":
-            estimated = slicer_time
-        else:
-            estimated = self.estimate_time(
-                progress, print_duration, file_time, filament_time, slicer_time, last_time
-            )
-        if estimated > 1:
-            progress = min(max(print_duration / estimated, 0), 1)
-            self.labels["est_time"].set_label(self.format_time(estimated))
-            self.labels["time_left"].set_label(self.format_eta(estimated, print_duration))
-            remaining_label = f"{self.labels['left'].get_text()}  {self.labels['time_left'].get_text()}"
-            self.buttons['left'].set_label(remaining_label)
-            find_widget(self.buttons['left'], Gtk.Label).set_ellipsize(Pango.EllipsizeMode.END)
-        self.update_progress(progress)
+            return f"{minutes}m"
 
     def estimate_time(self, progress, print_duration, file_time, filament_time, slicer_time, last_time):
         estimate_above = 0.3
-        slicer_time /= sqrt(self.speed_factor)
+        slicer_time /= sqrt(self.speed_factor) if self.speed_factor > 0 else 1.0
         if progress <= estimate_above:
             return last_time or slicer_time or filament_time or file_time
         objects = self._printer.get_stat("exclude_object", "objects")
+        objects = objects if isinstance(objects, list) else []
         excluded_objects = self._printer.get_stat("exclude_object", "excluded_objects")
+        excluded_objects = excluded_objects if isinstance(excluded_objects, list) else []
         exclude_compensation = 3 * (len(excluded_objects) / len(objects)) if len(objects) > 0 else 0
         weight_last = 4.0 - exclude_compensation if print_duration < last_time else 0
         weight_slicer = 1.0 + estimate_above - progress - exclude_compensation if print_duration < slicer_time else 0
@@ -687,119 +697,401 @@ class Panel(ScreenPanel):
             / total_weight
         )
 
+    def update_time_left(self):
+        progress = (
+            max(self._printer.get_stat('virtual_sdcard', 'file_position') - self.file_metadata['gcode_start_byte'], 0)
+            / (self.file_metadata['gcode_end_byte'] - self.file_metadata['gcode_start_byte'])
+        ) if ("gcode_start_byte" in self.file_metadata and "gcode_end_byte" in self.file_metadata) else self._printer.get_stat('virtual_sdcard', 'progress')
+
+        if not isinstance(progress, (int, float)):
+            progress = 0.0
+
+        last_time = self.file_metadata.get('last_time', 0)
+        slicer_time = self.file_metadata.get('estimated_time', 0)
+        print_duration = float(self._printer.get_stat('print_stats', 'print_duration') or 0)
+        if print_duration < 1:
+            if last_time:
+                print_duration = last_time * progress
+            elif slicer_time:
+                print_duration = slicer_time * progress
+            else:
+                print_duration = float(self._printer.get_stat('print_stats', 'total_duration') or 0)
+
+        fila_used = float(self._printer.get_stat('print_stats', 'filament_used') or 0)
+        filament_total = self.file_metadata.get('filament_total', 0)
+        if filament_total and filament_total >= fila_used > 0:
+            filament_time = (print_duration / (fila_used / filament_total))
+        else:
+            filament_time = 0
+
+        if progress > 0:
+            file_time = (print_duration / progress)
+        else:
+            file_time = 0
+
+        estimated = self.estimate_time(
+            progress, print_duration, file_time, filament_time, slicer_time, last_time
+        )
+        if estimated > 1:
+            progress = min(max(print_duration / estimated, 0), 1)
+            time_left_seconds = max(0, estimated - print_duration)
+            time_left_str = self.format_short_time(time_left_seconds)
+        else:
+            time_left_seconds = 0
+            time_left_str = "--:--"
+
+        self.update_progress(progress)
+
+        # Layer numbers calculation
+        info = self._printer.get_stat("print_stats", "info")
+        info = info if isinstance(info, dict) else {}
+        current_layer = info.get("current_layer") or self._printer.get_stat("print_stats", "layer") or 0
+        total_layers = info.get("total_layer") or self._printer.get_stat("print_stats", "total_layers") or 0
+        
+        gcode_pos = self._printer.get_stat("gcode_move", "gcode_position") or self._printer.get_stat("toolhead", "position")
+        if isinstance(gcode_pos, (list, tuple)) and len(gcode_pos) > 2:
+            self.pos_z = float(gcode_pos[2])
+
+        # If printer is preparing/homing/probing (duration < 1s or progress == 0), force layer 0
+        if print_duration < 1 or progress <= 0.0001:
+            current_layer = 0
+        elif not current_layer and self.pos_z > 0 and self.file_metadata:
+            try:
+                lh = float(self.file_metadata.get('layer_height', 0.2))
+                first_lh = float(self.file_metadata.get('first_layer_height', lh))
+                if lh > 0:
+                    if self.pos_z <= (first_lh + (lh * 0.5)):
+                        current_layer = 1
+                    else:
+                        current_layer = max(1, int(round((self.pos_z - first_lh) / lh)) + 1)
+            except Exception:
+                pass
+
+        if not total_layers and self.file_metadata:
+            try:
+                oh = float(self.file_metadata.get('object_height', 0))
+                lh = float(self.file_metadata.get('layer_height', 0.2))
+                first_lh = float(self.file_metadata.get('first_layer_height', lh))
+                if oh > 0 and lh > 0:
+                    total_layers = max(1, int(round((oh - first_lh) / lh)) + 1)
+            except Exception:
+                pass
+
+        if self.state == "complete":
+            self.labels['when'].set_label(_("Finished"))
+            self.labels['details_info'].set_label("")
+        elif time_left_str == "--:--":
+            self.labels['when'].set_label(_("Estimating…"))
+            self.labels['details_info'].set_label("")
+        else:
+            self.labels['when'].set_label(f"{time_left_str} {_('left')}")
+            done = datetime.now() + timedelta(seconds=time_left_seconds)
+            fmt = "%H:%M" if self._config.get_main_config().getboolean("24htime", True) else "%I:%M %p"
+            self.labels['details_info'].set_label(f"{_('Done at')} {done.strftime(fmt)}")
+        if total_layers:
+            self.labels['layer'].set_label(f"{_('Layer')} {current_layer} {_('of')} {total_layers}")
+        else:
+            self.labels['layer'].set_label("")
+
     def update_progress(self, progress: float):
         self.progress = progress
         self.labels['progress_text'].set_label(f"{trunc(progress * 100)}%")
-        self.labels['darea'].queue_draw()
+        self.ring.set_fraction(progress)
+
+    def periodic_update(self):
+        # 1. Filename & Metadata sync from printer
+        filename = self._printer.get_stat("print_stats", "filename")
+        if isinstance(filename, str) and filename and filename != self.filename:
+            self.update_filename(filename)
+        elif self.filename and not self.file_metadata:
+            self.get_file_metadata()
+
+        # 2. Stats: nozzle, bed, fan, speed, flow, Z offset
+        current_ext = self.current_extruder if isinstance(self.current_extruder, str) and self.current_extruder else "extruder"
+
+        def num(v):
+            return float(v) if isinstance(v, (int, float)) else 0.0
+
+        for dev, key in ((current_ext, "noz"), ("heater_bed", "bed")):
+            if dev in self._printer.get_temp_devices():
+                self.labels[f"{key}_v"].set_label(f"{num(self._printer.get_stat(dev, 'temperature')):.0f}\u00b0")
+                tgt = num(self._printer.get_stat(dev, "target"))
+                self.labels[f"{key}_u"].set_label(f"/ {tgt:.0f}\u00b0" if tgt else _("off"))
+        fan = self._printer.get_fan_speed("fan") if "fan" in self._printer.get_config_section_list() else None
+        self.labels['fan_v'].set_label(f"{num(fan) * 100:.0f}%" if fan is not None else "--")
+
+        homing = self._printer.get_stat("gcode_move", "homing_origin")
+        if isinstance(homing, (list, tuple)) and len(homing) > 2:
+            self.zoffset = float(homing[2])
+            self.labels['z_v'].set_label(m3d.fmt_offset(self.zoffset))
+            self.labels['z_u'].set_label("mm")
+
+        speed_factor = self._printer.get_stat("gcode_move", "speed_factor")
+        if isinstance(speed_factor, (int, float)):
+            self.speed_factor = float(speed_factor)
+            self.speed = round(self.speed_factor * 100)
+        self.vel = num(self._printer.get_stat("motion_report", "live_velocity"))
+        self.labels['spd_k'].set_label(f"{_('Speed')} {self.speed}%")
+        self.labels['spd_v'].set_label(f"{self.vel:.0f}")
+        self.labels['spd_u'].set_label(self.mms)
+        flow = num(self._printer.get_stat("gcode_move", "extrude_factor")) or 1.0
+        e_vel = max(0.0, num(self._printer.get_stat("motion_report", "live_extruder_velocity")))
+        ext_cfg = self._printer.get_config_section(current_ext) or {}
+        try:
+            fil_d = float(ext_cfg.get("filament_diameter", 1.75))
+        except (TypeError, ValueError):
+            fil_d = 1.75
+        self.labels['flow_k'].set_label(f"{_('Flow')} {flow * 100:.0f}%")
+        self.labels['flow_v'].set_label(f"{e_vel * pi * (fil_d / 2) ** 2:.1f}")
+        self.labels['flow_u'].set_label("mm\u00b3/s")
+        self.update_speed_button()
+        self.update_objects_button()
+
+        # Update numpad_temp if numpad is open
+        if self.numpad_visible and self.active_heater and "numpad_temp" in self.labels:
+            actual = self._printer.get_stat(self.active_heater, "temperature")
+            target = self._printer.get_stat(self.active_heater, "target")
+            actual = float(actual) if isinstance(actual, (int, float)) else 0.0
+            target = float(target) if isinstance(target, (int, float)) else 0.0
+            if target > 0:
+                self.labels["numpad_temp"].set_label(f"{actual:.0f} / {target:.0f} \u00b0C")
+            else:
+                self.labels["numpad_temp"].set_label(f"{actual:.0f} \u00b0C")
+
+        # 5. Update State & Status Display
+        klipper_state = self._printer.get_stat("print_stats", "state")
+        if isinstance(klipper_state, str) and klipper_state:
+            klipper_msg = str(self._printer.get_stat("print_stats", "message") or "")
+            self._check_and_update_state(klipper_state, msg=klipper_msg)
+
+        # Check nozzle reheating status during resume
+        if self.is_resuming:
+            if (time() - getattr(self, "_resume_start_time", 0)) > 180:
+                logging.warning("Resume safety timeout reached, resetting is_resuming")
+                self.is_resuming = False
+                self._screen.close_popup_message()
+            else:
+                current_ext = self.current_extruder if isinstance(self.current_extruder, str) and self.current_extruder else "extruder"
+                actual = self._printer.get_stat(current_ext, "temperature")
+                target = self._printer.get_stat(current_ext, "target")
+                actual = float(actual) if isinstance(actual, (int, float)) else 0.0
+                target = float(target) if isinstance(target, (int, float)) else 0.0
+                if target > 0 and actual >= (target - 2):
+                    # Target temperature reached: close heating popup cleanly,
+                    # but keep is_resuming = True while Klipper finishes BASE_RESUME
+                    self._screen.close_popup_message()
+                elif self._screen.popup_message is not None and target > 0:
+                    child = self._screen.popup_message.get_child()
+                    if isinstance(child, Gtk.Button):
+                        child.set_label(f"Heating nozzle ({actual:.0f}/{target:.0f} °C)...")
+
+        self.update_status_display()
+
+        # 6. Update Time Left & Layer
+        self.update_time_left()
+        return True
+
+    def activate(self):
+        filename = self._printer.get_stat("print_stats", "filename")
+        if isinstance(filename, str) and filename and filename != self.filename:
+            self.update_filename(filename)
+        elif self.filename and not self.file_metadata:
+            self.get_file_metadata()
+
+        # Make3D: no scrolling filename (it is cut with "…"), so no 0.5 s redraw timer
+        if self.update_timeout is None:
+            self.update_timeout = GLib.timeout_add_seconds(1, self.periodic_update)
+            self.periodic_update()
+
+    def deactivate(self):
+        if self.animation_timeout is not None:
+            GLib.source_remove(self.animation_timeout)
+            self.animation_timeout = None
+        if self.update_timeout is not None:
+            GLib.source_remove(self.update_timeout)
+            self.update_timeout = None
+
+    def new_print(self):
+        self._screen.screensaver.close()
+        self._screen.close_popup_message()
+        self.is_manual_pause = False
+        self.is_resuming = False
+        self.filament_warning_active = False
+        self.pause_reason = ""
+        if "virtual_sdcard" in self._printer.data:
+            self._printer.data["virtual_sdcard"]["progress"] = 0
+        self.update_progress(0.0)
+        self.set_state("printing")
+
+    def enable_button(self, *args):
+        for arg in args:
+            if arg in self.buttons:
+                self.buttons[arg].set_sensitive(True)
+
+    def disable_button(self, *args):
+        for arg in args:
+            if arg in self.buttons:
+                self.buttons[arg].set_sensitive(False)
 
     def set_state(self, state, msg=""):
+        prev_state = self.state
         if state == "printing":
-            self._screen.set_panel_title(
-                _("Printing") if self._printer.extrudercount > 0 else _("Working")
-            )
+            self._screen.set_panel_title(_("Printing") if self._printer.extrudercount > 0 else _("Working"))
+            if prev_state == "paused":
+                self.pause_reason = ""
+                self.is_manual_pause = False
+                self.filament_warning_active = False
+                self._screen.close_popup_message()
         elif state == "complete":
             self.update_progress(1)
             self._screen.set_panel_title(_("Complete"))
-            self.buttons['left'].set_label("-")
+            self.pause_reason = ""
+            self.is_manual_pause = False
+            self.is_resuming = False
+            self.filament_warning_active = False
+            self._screen.close_popup_message()
             self._add_timeout(self._config.get_main_config().getint("job_complete_timeout", 0))
         elif state == "error":
             self._screen.set_panel_title(_("Error"))
-            self._screen.show_popup_message(msg)
+            self._screen.show_popup_message(msg or _("Print Error"))
             self._add_timeout(self._config.get_main_config().getint("job_error_timeout", 0))
         elif state == "cancelling":
             self._screen.set_panel_title(_("Cancelling"))
+            self.pause_reason = ""
+            self.is_manual_pause = False
+            self.is_resuming = False
+            self.filament_warning_active = False
+            self._screen.close_popup_message()
         elif state == "cancelled" or (state == "standby" and self.state == "cancelled"):
             self._screen.set_panel_title(_("Cancelled"))
+            self.pause_reason = ""
+            self.is_manual_pause = False
+            self.is_resuming = False
+            self.filament_warning_active = False
+            self._screen.close_popup_message()
             self._add_timeout(self._config.get_main_config().getint("job_cancelled_timeout", 0))
         elif state == "paused":
             self._screen.set_panel_title(_("Paused"))
+            if prev_state in ("complete", "cancelled", "cancelling", "standby"):
+                return
+            if not self.is_manual_pause and not self.is_resuming:
+                reason = msg or self._printer.get_stat("display_status", "message") or self._printer.get_stat("print_stats", "message") or self.pause_reason
+                if reason:
+                    clean_r = str(reason).strip()
+                    lower_r = clean_r.lower()
+                    if any(k in lower_r for k in ["filament", "runout", "jam", "clog", "error"]):
+                        self.pause_reason = clean_r
+                        self.filament_warning_active = True
+                        if prev_state != "paused":
+                            clean_popup = clean_r if clean_r.lower().startswith("paused") else f"Paused: {clean_r}"
+                            self._screen.show_popup_message(clean_popup, level=2)
+                            # Keep warning on screen until resolved - do not autoclose
+                            if self._screen.popup_timeout is not None:
+                                GLib.source_remove(self._screen.popup_timeout)
+                                self._screen.popup_timeout = None
         elif state == "standby":
             self._screen.set_panel_title(_("Standby"))
-        if self.state != state:
-            logging.debug(f"Changing job_status state from '{self.state}' to '{state}'")
-            self.state = state
-            if self.thumb_dialog:
-                self.close_dialog(self.thumb_dialog)
+            self.pause_reason = ""
+            self.is_manual_pause = False
+            self.is_resuming = False
+            self.filament_warning_active = False
+            self._screen.close_popup_message()
+        self.state = state
         self.show_buttons_for_state()
+        self.update_status_display()
 
     def _add_timeout(self, timeout):
         self._screen.screensaver.close()
         if timeout != 0:
             GLib.timeout_add_seconds(timeout, self.close_panel)
 
-    def show_buttons_for_state(self):
-        self.buttons['button_grid'].remove_row(0)
-        self.buttons['button_grid'].insert_row(0)
-        if self.state == "printing":
-            self.buttons['button_grid'].attach(self.buttons['pause'], 0, 0, 1, 1)
-            self.buttons['button_grid'].attach(self.buttons['cancel'], 1, 0, 1, 1)
-            self.buttons['button_grid'].attach(self.buttons['fine_tune'], 2, 0, 1, 1)
-            self.buttons['button_grid'].attach(self.buttons['control'], 3, 0, 1, 1)
-            self.enable_button("pause", "cancel")
-            self.can_close = False
-        elif self.state == "paused":
-            self.buttons['button_grid'].attach(self.buttons['resume'], 0, 0, 1, 1)
-            self.buttons['button_grid'].attach(self.buttons['cancel'], 1, 0, 1, 1)
-            self.buttons['button_grid'].attach(self.buttons['fine_tune'], 2, 0, 1, 1)
-            self.buttons['button_grid'].attach(self.buttons['control'], 3, 0, 1, 1)
-            self.enable_button("resume", "cancel")
-            self.can_close = False
-        else:
-            offset = self._printer.get_stat("gcode_move", "homing_origin")
-            self.zoffset = float(offset[2]) if offset else 0
-            if self.zoffset != 0:
-                if "Z_OFFSET_APPLY_ENDSTOP" in self._printer.available_commands:
-                    self.buttons['button_grid'].attach(self.buttons["save_offset_endstop"], 0, 0, 1, 1)
-                else:
-                    self.buttons['button_grid'].attach(Gtk.Label(), 0, 0, 1, 1)
-                if "Z_OFFSET_APPLY_PROBE" in self._printer.available_commands:
-                    self.buttons['button_grid'].attach(self.buttons["save_offset_probe"], 1, 0, 1, 1)
-                else:
-                    self.buttons['button_grid'].attach(Gtk.Label(), 1, 0, 1, 1)
-            else:
-                self.buttons['button_grid'].attach(Gtk.Label(), 0, 0, 1, 1)
-                self.buttons['button_grid'].attach(Gtk.Label(), 1, 0, 1, 1)
+    def close_panel(self, widget=None):
+        if self.can_close:
+            self._screen.state_ready(wait=False)
 
-            if self.filename:
-                self.buttons['button_grid'].attach(self.buttons['restart'], 2, 0, 1, 1)
-                self.enable_button("restart")
-            else:
-                self.disable_button("restart")
-            if self.state != "cancelling":
-                self.buttons['button_grid'].attach(self.buttons['menu'], 3, 0, 1, 1)
-                self.can_close = True
-        self.content.show_all()
+    def cancel(self, widget):
+        self._screen.close_popup_message()
+        buttons = [
+            {"name": _("Cancel Print"), "response": Gtk.ResponseType.OK, "style": 'dialog-error'},
+            {"name": _("Go Back"), "response": Gtk.ResponseType.CANCEL, "style": 'dialog-info'}
+        ]
+        objects = self._printer.get_stat("exclude_object", "objects")
+        objects = objects if isinstance(objects, list) else []
+        if len(objects) > 1:
+            buttons.insert(0, {"name": _("Exclude Object"), "response": Gtk.ResponseType.APPLY})
+        label = Gtk.Label(hexpand=True, vexpand=True, wrap=True)
+        label.set_markup(_("Are you sure you wish to cancel this print?"))
+        self._gtk.Dialog(_("Cancel"), buttons, label, self.cancel_confirm)
+
+    def cancel_confirm(self, dialog, response_id):
+        self._gtk.remove_dialog(dialog)
+        if response_id == Gtk.ResponseType.APPLY:
+            self.menu_item_clicked(None, {"panel": "exclude"})
+            return
+        if response_id == Gtk.ResponseType.CANCEL:
+            self.enable_button("pause", "cancel")
+            return
+        logging.debug("Canceling print")
+        self.is_resuming = False
+        self.filament_warning_active = False
+        self.pause_reason = ""
+        self._screen.close_popup_message()
+        self._pending_state = "cancelling"
+        self._pending_state_time = time()
+        self.set_state("cancelling")
+        self.disable_button("pause", "resume", "cancel")
+        self._screen._ws.klippy.print_cancel()
+
+    def pause(self, widget):
+        logging.info("Sending PAUSE macro (manual pause)")
+        self.is_manual_pause = True
+        self.is_resuming = False
+        self.filament_warning_active = False
+        self._screen.close_popup_message()
+        self._pending_state = "paused"
+        self._pending_state_time = time()
+        self.pause_reason = ""
+        self.set_state("paused", msg="")
+        self._screen._ws.klippy.gcode_script("PAUSE")
+
+    def resume(self, widget):
+        logging.info("Sending RESUME macro")
+        self.is_manual_pause = False
+        self.filament_warning_active = False
+        self.is_resuming = True
+        self._resume_start_time = time()
+        self._screen.close_popup_message()
+        self._pending_state = "printing"
+        self._pending_state_time = time()
+        self.pause_reason = ""
+        self.set_state("printing")
+
+        # Show heating popup if nozzle needs reheating
+        current_ext = self.current_extruder if isinstance(self.current_extruder, str) and self.current_extruder else "extruder"
+        actual = self._printer.get_stat(current_ext, "temperature")
+        target = self._printer.get_stat(current_ext, "target")
+        actual = float(actual) if isinstance(actual, (int, float)) else 0.0
+        target = float(target) if isinstance(target, (int, float)) else 0.0
+        if (target > 0 and actual < (target - 3)) or actual < 180:
+            msg_text = f"Heating nozzle ({actual:.0f}/{target:.0f} °C)..." if target > 0 else "Heating nozzle to print temperature..."
+            self._screen.show_popup_message(msg_text, level=1)
+            if self._screen.popup_timeout is not None:
+                GLib.source_remove(self._screen.popup_timeout)
+                self._screen.popup_timeout = None
+
+        self._screen._ws.klippy.gcode_script("RESUME")
+
+    def restart(self, widget):
+        if self.filename:
+            self.disable_button("restart")
+            if self.state == "error":
+                self._screen._ws.klippy.gcode_script("SDCARD_RESET_FILE")
+            self._screen._ws.klippy.print_start(self.filename)
+            self.new_print()
 
     def show_file_thumbnail(self):
-        if self._screen.vertical_mode:
-            max_width = self._screen.width * 0.9
-            max_height = self._screen.height / 4
-        else:
-            max_width = self._screen.width * .25
-            max_height = self._gtk.content_height * 0.47
-        width = min(self.labels['thumbnail'].get_allocated_width(), max_width)
-        height = min(self.labels['thumbnail'].get_allocated_height(), max_height)
-        if width <= 1 or height <= 1:
-            width = max_width
-            height = max_height
-        pixbuf = self.get_file_image(self.filename, width, height)
-        if pixbuf is None:
-            logging.debug("no pixbuf")
-            return
-        if image := find_widget(self.labels['thumbnail'], Gtk.Image):
-            image.set_from_pixbuf(pixbuf)
-
-    def show_fullscreen_thumbnail(self, widget):
-        pixbuf = self.get_file_image(self.filename, self._screen.width * .9, self._screen.height * .75)
-        if pixbuf is None:
-            return
-        image = Gtk.Image.new_from_pixbuf(pixbuf)
-        image.set_vexpand(True)
-        self.thumb_dialog = self._gtk.Dialog(self.filename, None, image, self.close_dialog)
-
-    def close_dialog(self, dialog=None, response_id=None):
-        self._gtk.remove_dialog(dialog)
-        self.thumb_dialog = None
+        size = max(64, int(self.ring.get_size_request()[0] * .8))
+        self.ring.set_thumb(self.get_file_image(self.filename, size, size) if self.filename else None)
 
     def update_filename(self, filename):
         if not filename or filename == self.filename:
@@ -835,17 +1127,6 @@ class Panel(ScreenPanel):
 
     def _update_file_metadata(self):
         self.file_metadata = self._files.get_file_info(self.filename)
-        logging.info(f"Update Metadata. File: {self.filename} Size: {self.file_metadata['size']}")
-        if "estimated_time" in self.file_metadata:
-            if self.timeleft_type == "slicer":
-                self.labels["est_time"].set_label(self.format_time(self.file_metadata['estimated_time']))
-            self.labels["slicer_time"].set_label(self.format_time(self.file_metadata['estimated_time']))
+        logging.info(f"Update Metadata. File: {self.filename} Size: {self.file_metadata.get('size', 0)}")
         if "object_height" in self.file_metadata:
             self.oheight = float(self.file_metadata['object_height'])
-            self.labels['height'].set_label(f"{self.oheight:.2f} {self.mm}")
-        if "filament_total" in self.file_metadata:
-            self.labels['filament_total'].set_label(f"{float(self.file_metadata['filament_total']) / 1000:.1f} m")
-        if "job_id" in self.file_metadata and self.file_metadata['job_id']:
-            history = self._screen.apiclient.send_request(f"server/history/job?uid={self.file_metadata['job_id']}")
-            if history and history['job']['status'] == "completed" and history['job']['print_duration']:
-                self.file_metadata["last_time"] = history['job']['print_duration']

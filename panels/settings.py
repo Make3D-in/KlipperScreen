@@ -10,7 +10,8 @@ class Panel(ScreenPanel):
         title = title or _("Settings")
         super().__init__(screen, title)
         self.printers = self.settings = self.langs = {}
-        self.menu = ['settings_menu']
+        
+        # 1. Initialize submenus (Printers, Language, Display) to preserve functions
         options = self._config.get_configurable_options().copy()
         options.append({"printers": {
             "name": _("Printer Connections"),
@@ -22,6 +23,7 @@ class Panel(ScreenPanel):
             "type": "menu",
             "menu": "lang"
         }})
+        
         self.labels['settings_menu'] = self._gtk.ScrolledWindow()
         self.labels['settings'] = Gtk.Grid()
         self.labels['settings_menu'].add(self.labels['settings'])
@@ -54,4 +56,28 @@ class Panel(ScreenPanel):
             }
             self.add_option("printers", self.printers, pname, self.printers[pname])
 
+        # 2. Main Grid Layout
+        main_grid = Gtk.Grid(row_homogeneous=True, column_homogeneous=True, row_spacing=10, column_spacing=10)
+        main_grid.set_margin_left(15)
+        main_grid.set_margin_right(15)
+        main_grid.set_margin_top(15)
+        main_grid.set_margin_bottom(15)
+
+        buttons_data = [
+            ("Network", "network", lambda w: self._screen.show_panel("network")),
+            ("Klipper Screen", "settings", lambda w: self.load_menu(w, 'settings', _('Klipper Screen'))),
+            ("Maintenance", "maintenance", lambda w: self._screen.show_panel("maintenance")),
+            ("About", "info", lambda w: self._screen.show_panel("system")),
+        ]
+
+        for i, (name, icon, cb) in enumerate(buttons_data):
+            btn = self._gtk.Button(icon, name, f"color{(i % 4) + 1}")
+            btn.connect("clicked", cb)
+            row = i // 2
+            col = i % 2
+            main_grid.attach(btn, col, row, 1, 1)
+
+        self.labels['settings_main'] = main_grid
+        # Make3D: More > Settings opens the KlipperScreen settings directly
+        self.menu = ['settings_menu']
         self.content.add(self.labels['settings_menu'])

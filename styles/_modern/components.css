@@ -1,0 +1,990 @@
+/* ==========================================================================
+   Modern Minimal - shared component styles
+   --------------------------------------------------------------------------
+   This file is the single source for both "modern-light" and "modern-dark".
+   Edit THIS file, then run:  python styles/_modern/build.py
+   The build script prepends each theme's palette and writes
+   style.css into styles/modern-light and styles/modern-dark.
+   Never edit the generated files by hand.
+
+   Palette tokens each theme must define (see palette-*.css):
+     bg  surface  surface-2  border  border-strong
+     text  text-muted  text-on-accent
+     accent  accent-strong  success  warning  error
+   plus the legacy KlipperScreen names used by base.css:
+     color1..color4  active  echo  text-inv  lines  switch-scale-bg
+   ========================================================================== */
+
+/* ---------- Foundation ---------- */
+
+* {
+    color: @text;
+    -gtk-icon-shadow: none;
+    text-shadow: none;
+    box-shadow: none;
+    transition: background-color 120ms ease-out, border-color 120ms ease-out;
+}
+
+window,
+junction,
+list row,
+treeview.view,
+combobox arrow {
+    background-color: @bg;
+}
+
+label {
+    color: @text;
+}
+
+label:disabled {
+    color: @text-muted;
+}
+
+separator {
+    background-color: @border;
+    min-height: 1px;
+    min-width: 1px;
+    margin: .6em 1em;
+}
+
+/* ---------- Buttons ---------- */
+
+button {
+    background-image: none;
+    background-color: @surface;
+    border: 1px solid @border;
+    border-radius: 12px;
+    margin: .25em;
+    padding: .35em;
+}
+
+button label {
+    color: @text;
+    font-weight: 500;
+}
+
+button:hover {
+    background-color: @surface;
+    border-color: @border-strong;
+}
+
+button:active,
+button:checked {
+    background-color: alpha(@accent, 0.14);
+    border-color: @accent;
+}
+
+button:active label,
+button:checked label {
+    color: @accent-strong;
+}
+
+button:disabled {
+    opacity: .45;
+    border-color: @border;
+}
+
+button:disabled label {
+    color: @text-muted;
+}
+
+/* Selected / toggled-on state (used by many panels) */
+button.active,
+.button_active,
+button.button_active {
+    background-color: alpha(@accent, 0.14);
+    border: 1px solid @accent;
+}
+
+button.active label,
+.button_active label {
+    color: @accent-strong;
+    font-weight: 600;
+}
+
+.active image {
+    background-color: transparent;
+}
+
+/* Menu category buttons: flat cards with a thin accent hairline */
+button.color1,
+button.color2,
+button.color3,
+button.color4 {
+    background-color: @surface;
+    border: 1px solid @border;
+    border-radius: 12px;
+    padding: .45em .35em .3em .35em;
+}
+
+button.color1 { border-bottom: 3px solid alpha(@color1, 0.85); }
+button.color2 { border-bottom: 3px solid alpha(@color2, 0.85); }
+button.color3 { border-bottom: 3px solid alpha(@color3, 0.85); }
+button.color4 { border-bottom: 3px solid alpha(@color4, 0.85); }
+
+button.color1:active,
+button.color2:active,
+button.color3:active,
+button.color4:active {
+    background-color: alpha(@accent, 0.14);
+    border-color: @accent;
+}
+
+button.color1:disabled,
+button.color2:disabled,
+button.color3:disabled,
+button.color4:disabled {
+    border-bottom-color: @border;
+}
+
+button.update {
+    background-color: @accent;
+    border: 1px solid @accent;
+    border-radius: 10px;
+}
+
+button.update label {
+    color: @text-on-accent;
+    font-weight: 600;
+}
+
+button.invalid {
+    background-color: @error;
+    border: 1px solid @error;
+    border-radius: 10px;
+}
+
+button.invalid label {
+    color: @text-on-accent;
+    font-weight: 600;
+}
+
+button.file-list {
+    margin: 0;
+}
+
+.buttons_slim,
+.buttons_slim label {
+    margin-top: 0;
+    margin-bottom: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+/* ---------- Sidebar (action bar) & title bar ---------- */
+
+.action_bar {
+    background-color: @bg;
+    border-right: 1px solid @border;
+    padding: .2em;
+}
+
+.action_bar button {
+    background-color: transparent;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    margin: .2em .15em;
+}
+
+.action_bar button:active,
+.action_bar button.sidebar-active,
+.action_bar button.button_active,
+button.sidebar-active {
+    background-color: alpha(@accent, 0.14);
+    border: 1px solid alpha(@accent, 0.35);
+}
+
+.action_bar :disabled {
+    opacity: .4;
+}
+
+.title_bar {
+    min-height: 2.2em;
+    padding: 0 .4em;
+}
+
+.title_bar label {
+    font-weight: 600;
+}
+
+.content {
+    margin: 0 .3em;
+}
+
+/* ---------- Inputs ---------- */
+
+entry {
+    background-color: @surface;
+    border: 1px solid @border;
+    border-radius: 10px;
+    padding: .35em .6em;
+    color: @text;
+}
+
+entry:focus {
+    border-color: @accent;
+}
+
+entry image {
+    border-radius: 8px;
+}
+
+combobox button,
+combobox box button {
+    background-color: @surface;
+    border: 1px solid @border;
+    border-radius: 10px;
+    padding: 0 .7em;
+}
+
+combobox arrow {
+    background-color: transparent;
+}
+
+cellview {
+    color: @text;
+}
+
+menu,
+.menu,
+.context-menu {
+    background-color: @surface;
+    border: 1px solid @border;
+    border-radius: 10px;
+    padding: .3em 0;
+}
+
+menuitem {
+    background-color: transparent;
+    border: 0;
+    padding: .5em 1em;
+}
+
+menuitem:hover {
+    background-color: alpha(@accent, 0.12);
+}
+
+menuitem label {
+    color: @text;
+}
+
+popover {
+    background-color: @surface;
+    border: 1px solid @border;
+    border-radius: 12px;
+    padding: .25em;
+}
+
+popover button {
+    background-color: transparent;
+    border: 0;
+    border-radius: 8px;
+    padding: .9em 2.5em;
+    margin: 0;
+}
+
+popover button:active {
+    background-color: alpha(@accent, 0.14);
+}
+
+/* ---------- Switches, checks, sliders, progress ---------- */
+
+switch {
+    background-color: @surface-2;
+    border: 1px solid @border;
+    border-radius: 3em;
+}
+
+switch:checked {
+    background-color: @accent;
+    border-color: @accent;
+}
+
+switch slider {
+    background-color: #ffffff;
+    border: 0;
+    border-radius: 3em;
+    margin: 2px;
+}
+
+treeview.view check {
+    background-color: @surface-2;
+    border: 1px solid @border;
+    border-radius: 6px;
+}
+
+treeview.view check:checked {
+    background-color: @accent;
+    border-color: @accent;
+}
+
+trough {
+    background-color: @surface-2;
+    border: 0;
+    border-radius: 3em;
+    min-height: .7em;
+    color: @text;
+}
+
+trough highlight,
+trough progress {
+    background-color: @accent;
+    border: 0;
+    border-radius: 3em;
+    min-height: .7em;
+}
+
+/* base.css paints every progress bar red by default; keep that only for the
+   "max" slider variant it was designed for. */
+.option_slider_max trough highlight {
+    background-color: @error;
+}
+
+scale trough slider,
+scale slider {
+    background-color: #ffffff;
+    border: 2px solid @accent;
+    border-radius: 3em;
+    min-width: 1.8em;
+    min-height: 1.8em;
+    margin: -.6em;
+}
+
+scale mark,
+scale-mark {
+    color: @text-muted;
+}
+
+scale value {
+    color: @text-muted;
+    font-weight: 600;
+}
+
+.fan_slider {
+    margin: 0 1em;
+    color: @text;
+}
+
+progressbar trough,
+.job-progress-bar trough {
+    min-height: .55em;
+    margin: .3em 0;
+}
+
+progressbar progress,
+.job-progress-bar progress {
+    min-height: .55em;
+}
+
+spinner {
+    color: @accent;
+}
+
+/* ---------- Scrollbars (slim) ---------- */
+
+scrollbar,
+scrollbar button,
+scrollbar trough {
+    background-color: transparent;
+    border: 0;
+}
+
+scrollbar trough {
+    min-width: 6px;
+    min-height: 6px;
+}
+
+scrollbar slider {
+    min-width: 6px;
+    min-height: 6px;
+    border-radius: 3px;
+    background-color: @border-strong;
+    border: 0;
+}
+
+scrollbar slider:hover,
+scrollbar slider:active {
+    background-color: @accent;
+}
+
+.heater-list scrollbar slider {
+    min-width: 6px;
+}
+
+/* ---------- Toggle button groups (fine tune, extrude speeds, etc.) ---------- */
+
+.horizontal_togglebuttons {
+    background-color: @surface;
+    border: 1px solid @border;
+    border-right-width: 0;
+    border-radius: 0;
+    margin: 0;
+    min-height: 2.8em;
+}
+
+.horizontal_togglebuttons:first-child {
+    border-top-left-radius: 10px;
+    border-bottom-left-radius: 10px;
+    margin-left: .25em;
+}
+
+.horizontal_togglebuttons:last-child {
+    border-right-width: 1px;
+    border-top-right-radius: 10px;
+    border-bottom-right-radius: 10px;
+    margin-right: .25em;
+}
+
+.horizontal_togglebuttons_active {
+    background-color: @accent;
+    border-color: @accent;
+}
+
+.horizontal_togglebuttons_active label {
+    color: @text-on-accent;
+    font-weight: 600;
+}
+
+/* ---------- Lists & cards ---------- */
+
+frame.frame-item,
+.frame-item {
+    background-color: @surface;
+    border: 1px solid @border;
+    border-radius: 12px;
+    margin: .2em .3em .35em .3em;
+    padding: .3em .5em;
+    min-height: 4em;
+}
+
+frame.frame-item > border {
+    border: 0;
+}
+
+.updater-item {
+    min-height: 3em;
+    padding: .3em;
+}
+
+.home-card {
+    background-color: @surface;
+    border: 1px solid @border;
+    border-radius: 14px;
+    padding: 10px;
+    margin: 3px;
+}
+
+.home-card:active {
+    background-color: alpha(@accent, 0.10);
+    border-color: @accent;
+}
+
+.card-title {
+    font-size: .85em;
+    font-weight: 600;
+    color: @text-muted;
+}
+
+.card-title-half {
+    font-size: .85em;
+    font-weight: 600;
+    color: @text-muted;
+}
+
+.card-active-tool,
+.job-active-tool {
+    border: 1px solid @accent;
+    background-color: alpha(@accent, 0.08);
+}
+
+.pill,
+.job-pill,
+.job-badge {
+    background-color: @surface-2;
+    border: 0;
+    border-radius: 999px;
+    padding: 2px 10px;
+    font-size: .85em;
+    font-weight: 600;
+    color: @text;
+}
+
+.job-pill-btn {
+    background-color: @surface-2;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    padding: 6px 14px;
+    font-weight: 600;
+}
+
+.job-pill-btn:active {
+    background-color: alpha(@accent, 0.14);
+    border-color: @accent;
+}
+
+.job-img-card,
+.job-info-card {
+    background-color: transparent;
+    border: 0;
+    padding: 0;
+}
+
+.job-bottom-card {
+    background-color: @surface;
+    border: 1px solid @border;
+    border-radius: 14px;
+    padding: 8px 12px;
+}
+
+/* Dark pill so it reads over a thumbnail or the plain background */
+.img-overlay-speed {
+    color: #ffffff;
+    background-color: rgba(17, 24, 39, 0.72);
+    border-radius: 999px;
+    padding: 2px 8px;
+    font-size: .78em;
+    font-weight: 700;
+}
+
+.status-paused,
+.status-paused label {
+    color: @warning;
+    font-weight: 700;
+}
+
+.gcode-separator {
+    background-color: @border;
+    min-height: 1px;
+    margin: 4px 0 6px 0;
+    border: 0;
+}
+
+.blue-icon {
+    color: @accent;
+}
+
+/* ---------- Temperature, move, extrude panel parts ---------- */
+
+.heater-grid button {
+    border-radius: 10px;
+    min-height: 2.9em;
+    padding: 0 .5em;
+}
+
+.graph_label {
+    border-left-width: 4px;
+    border-left-style: solid;
+}
+
+button.graph_label {
+    padding-left: .4em;
+}
+
+.temp-dev-lbl {
+    font-size: 1.05em;
+    font-weight: 600;
+    color: @text;
+}
+
+.temp-val-btn,
+.home-temp-val-btn {
+    background-color: transparent;
+    background-image: none;
+    border: 0;
+    padding: 4px 8px;
+    margin: 0;
+}
+
+.temp-val-btn,
+.temp-val-btn label {
+    font-size: 1.2em;
+    font-weight: 700;
+    color: @accent-strong;
+}
+
+.home-temp-val-btn {
+    min-height: 40px;
+}
+
+.temp-val-btn:active,
+.home-temp-val-btn:active {
+    background-color: alpha(@accent, 0.12);
+    border-radius: 8px;
+}
+
+.temp-jog-btn,
+.pos-btn,
+.z-btn,
+.draw-btn,
+.tool-btn {
+    background-color: @surface;
+    border: 1px solid @border;
+    border-radius: 12px;
+    font-weight: 700;
+    min-width: 52px;
+    min-height: 52px;
+    padding: 0;
+}
+
+.temp-jog-btn,
+.temp-jog-btn label {
+    color: @accent-strong;
+    font-size: 1.35em;
+}
+
+.tool-btn {
+    min-width: 0;
+    min-height: 0;
+    padding: 6px 12px;
+}
+
+.temp-jog-btn:active,
+.pos-btn:active,
+.z-btn:active,
+.draw-btn:active,
+.tool-btn:active,
+.tool-btn.active {
+    background-color: alpha(@accent, 0.14);
+    border-color: @accent;
+}
+
+.tool-lbl {
+    font-weight: 600;
+    color: @text;
+}
+
+.dpad-btn {
+    background-color: @surface;
+    border: 1px solid @border;
+    border-radius: 999px;
+    margin: 4px;
+    padding: 0;
+    min-width: 54px;
+    min-height: 54px;
+}
+
+.dpad-btn:active {
+    background-color: alpha(@accent, 0.14);
+    border-color: @accent;
+}
+
+.preheat-pill {
+    background-color: @surface;
+    border: 1px solid @border;
+    border-radius: 999px;
+    font-weight: 600;
+    min-height: 36px;
+    padding: 0 14px;
+}
+
+.preheat-card-title {
+    font-size: 1.3em;
+    font-weight: 700;
+    color: @text;
+}
+
+.preheat-card-sub,
+.preheat-temp-text {
+    font-size: 1.1em;
+    font-weight: 700;
+    color: @accent-strong;
+}
+
+.keypad-left-lbl {
+    font-size: 1.5em;
+    font-weight: 700;
+    color: @text;
+    margin-top: 10px;
+}
+
+.keypad-temp-lbl {
+    font-size: 1.4em;
+    font-weight: 700;
+    color: @accent-strong;
+    margin-top: 6px;
+}
+
+.keypad-popup-overlay {
+    background-color: alpha(@bg, 0.85);
+}
+
+/* Filament sensor chips */
+.filament_sensor {
+    background-color: @surface;
+    border: 1px solid @border;
+    border-radius: 999px;
+    padding: 4px 12px;
+    min-height: 44px;
+}
+
+.filament_sensor label {
+    color: @text-muted;
+    font-weight: 600;
+}
+
+.filament_sensor_detected {
+    background-color: alpha(@success, 0.14);
+    border-color: @success;
+}
+
+.filament_sensor_detected label {
+    color: @success;
+}
+
+.filament_sensor_empty {
+    background-color: alpha(@error, 0.14);
+    border-color: @error;
+}
+
+.filament_sensor_empty label {
+    color: @error;
+}
+
+.filament_sensor_off {
+    opacity: .6;
+}
+
+.filament_sensor switch {
+    min-width: 48px;
+    min-height: 26px;
+    margin: 4px 6px;
+}
+
+/* ---------- Numpad & keyboard ---------- */
+
+grid.numpad button.numpad_key,
+.numpad_key {
+    background-color: @surface;
+    border: 1px solid @border;
+    border-radius: 10px;
+    margin: .15em;
+    font-weight: 700;
+}
+
+grid.numpad button.numpad_key:active,
+.numpad_key:active {
+    background-color: alpha(@accent, 0.14);
+    border-color: @accent;
+}
+
+.keyboard_pad {
+    background-color: @bg;
+    border-radius: 10px;
+}
+
+.keyboard_pad button {
+    background-color: @surface;
+    border: 1px solid @border;
+    border-radius: 8px;
+}
+
+/* ---------- Print job ---------- */
+
+.printing-filename {
+    font-size: 1.3em;
+    font-weight: 700;
+}
+
+.printing-status {
+    font-style: normal;
+    font-weight: 600;
+    color: @text-muted;
+}
+
+.printing-progress-text {
+    font-size: 1.3em;
+    font-weight: 700;
+    color: @accent-strong;
+}
+
+.printing-info button {
+    background-color: @surface;
+    border: 1px solid @border;
+    border-radius: 10px;
+    margin: 0 .1em;
+}
+
+.print-filename {
+    font-weight: 600;
+}
+
+.print-info,
+.print-info label {
+    color: @text-muted;
+    font-size: .9em;
+}
+
+/* ---------- Console ---------- */
+
+textview,
+textview text {
+    background-color: transparent;
+    color: @text;
+}
+
+textview .time {
+    color: @text-muted;
+}
+
+/* ---------- Dialogs & notifications ---------- */
+
+.dialog {
+    background-color: @surface;
+    border: 1px solid @border;
+    border-radius: 16px;
+    padding: 1.2em 1.4em;
+    margin: .8em;
+}
+
+.dialog button {
+    background-color: @surface-2;
+    border: 1px solid @border;
+    border-radius: 10px;
+    padding: .6em 1.2em;
+    min-height: 2.2em;
+    font-weight: 600;
+}
+
+.dialog .image-button {
+    background-color: transparent;
+    border: 0;
+    padding: 0;
+    margin: .25em;
+}
+
+/* Dialog buttons: tinted by intent instead of thick stripes.
+   Scoped to ".dialog button" so they outrank the generic rule above. */
+.dialog button.dialog-primary,
+.dialog button.dialog-default,
+.dialog button.dialog-info {
+    background-color: @accent;
+    border-color: @accent;
+}
+
+.dialog button.dialog-primary label,
+.dialog button.dialog-default label,
+.dialog button.dialog-info label {
+    color: @text-on-accent;
+}
+
+.dialog button.dialog-secondary {
+    background-color: @surface-2;
+    border-color: @border;
+}
+
+.dialog button.dialog-warning {
+    background-color: alpha(@warning, 0.16);
+    border-color: @warning;
+}
+
+.dialog button.dialog-warning label {
+    color: @warning;
+}
+
+.dialog button.dialog-error {
+    background-color: alpha(@error, 0.16);
+    border-color: @error;
+}
+
+.dialog button.dialog-error label {
+    color: @error;
+}
+
+.message_popup_popover {
+    background-color: transparent;
+    border: 0;
+    padding: 0;
+}
+
+.message_popup {
+    border: 0;
+    border-radius: 12px;
+    padding: .9em 1.1em;
+    margin: .3em;
+}
+
+.message_popup button {
+    background-color: transparent;
+    border: 0;
+    padding: 1em;
+}
+
+.message_popup label {
+    color: #ffffff;
+    font-weight: 600;
+}
+
+.message_popup_echo,
+.message_popup_echo button {
+    background-color: @echo;
+}
+
+.message_popup_warning,
+.message_popup_warning button {
+    background-color: @warning;
+}
+
+.message_popup_error,
+.message_popup_error button {
+    background-color: @error;
+}
+
+.message {
+    background-color: @error;
+    border: 0;
+    border-radius: 14px;
+    padding: 2em;
+}
+
+.message label {
+    color: #ffffff;
+}
+
+.message button {
+    background-color: #ffffff;
+    border: 0;
+    border-radius: 10px;
+}
+
+.message button label {
+    color: @error;
+}
+
+.warning {
+    background-color: alpha(@warning, 0.8);
+}
+
+.error {
+    background-color: alpha(@error, 0.8);
+}
+
+/* ---------- Lock screen & screensaver ---------- */
+
+.lock,
+.lock button,
+.lock button:hover,
+.lock button:focus,
+.lock button:active {
+    background-color: transparent;
+    border: 0;
+    margin: 0;
+}
+
+.lockscreen_entry {
+    margin: 2em;
+}
+
+.lockscreen_button {
+    padding: 2em;
+}
+
+.screensaver,
+.screensaver button,
+.screensaver button:hover,
+.screensaver button:focus,
+.screensaver button:active {
+    background-color: black;
+    border: 0;
+    margin: 0;
+}

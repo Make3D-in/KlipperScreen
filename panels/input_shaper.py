@@ -21,7 +21,7 @@ class Panel(ScreenPanel):
         super().__init__(screen, title)
         self.freq_xy_adj = {}
         self.freq_xy_combo = {}
-        self.calibrate_btn = self._gtk.Button("move", _('Finding ADXL'), "color1", lines=1)
+        self.calibrate_btn = self._gtk.Button("move", _('Finding ADXL'), "color1", lines=1, scale=.7)
         self.calibrate_btn.connect("clicked", self.on_popover_clicked)
         self.calibrate_btn.set_sensitive(False)
         self.status = Gtk.Label(hexpand=True, vexpand=False, halign=Gtk.Align.START, ellipsize=Pango.EllipsizeMode.END)

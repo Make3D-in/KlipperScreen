@@ -1,0 +1,271 @@
+/* Make3D layout - loaded on top of the selected theme by ks_includes/make3d_ui.py
+ *
+ * Colours: @m3d_bg @m3d_surface @m3d_press @m3d_text @m3d_muted @m3d_accent @m3d_err @m3d_ok @m3d_warn @m3d_line
+ *          (dark / light values are in PALETTES in make3d_ui.py)
+ * Sizes:   S(1) = the screen's base font size, so S(1.5) is "1.5em". Change numbers here to resize things.
+ */
+
+/* ---------------------------------------------------------------- base */
+window, .content { background-color: @m3d_bg; color: @m3d_text; }
+.m3d-root { background-color: @m3d_bg; }
+.m3d-root label { color: @m3d_text; }
+.m3d-root .m3d-muted, .m3d-muted { color: @m3d_muted; }
+.m3d-root .m3d-accent, .m3d-accent { color: @m3d_accent; }
+.m3d-root .m3d-err, .m3d-err { color: @m3d_err; }
+.m3d-root .m3d-warn { color: @m3d_warn; }
+
+button.m3d-btn {
+    background-color: @m3d_surface; background-image: none;
+    border: none; border-radius: S(.8); box-shadow: none; text-shadow: none; outline: none;
+    color: @m3d_text; padding: S(.4) S(.7); min-height: 0; min-width: 0; margin: 0;
+}
+button.m3d-btn label { color: @m3d_text; font-weight: 600; }
+button.m3d-btn:active, button.m3d-btn:checked { background-color: @m3d_press; }
+button.m3d-btn:disabled { opacity: .4; }
+button.m3d-btn.primary { background-color: @m3d_accent; }
+button.m3d-btn.primary label { color: #ffffff; }
+button.m3d-btn.primary:active { background-color: shade(@m3d_accent, .85); }
+button.m3d-btn.danger label { color: @m3d_err; }
+button.m3d-btn.danger-fill { background-color: @m3d_err; }
+button.m3d-btn.danger-fill label { color: #ffffff; }
+button.m3d-btn.ghost { background-color: transparent; }
+button.m3d-btn.ghost:active { background-color: @m3d_press; }
+button.m3d-btn.selected { background-color: @m3d_accent; }
+button.m3d-btn.selected label { color: #ffffff; }
+.m3d-card { background-color: @m3d_surface; border-radius: S(.9); padding: S(.6) S(.8); }
+
+/* ---------------------------------------------------------------- header */
+.m3d-header { background-color: @m3d_bg; padding: S(.25) S(.7); min-height: S(2.1); }
+.m3d-header label { color: @m3d_text; }
+.m3d-header .m3d-brand { font-weight: 700; font-size: S(1); }
+.m3d-header .m3d-state { color: @m3d_muted; font-size: S(.88); }
+.m3d-header .m3d-title { font-weight: 600; font-size: S(1); }
+.m3d-header .m3d-ip { font-weight: 600; font-size: S(.9); }
+.m3d-dot { font-size: S(.7); color: @m3d_muted; }
+.m3d-dot.ok { color: @m3d_ok; }
+.m3d-dot.busy { color: @m3d_accent; }
+.m3d-dot.warn { color: @m3d_warn; }
+.m3d-dot.err { color: @m3d_err; }
+button.m3d-btn.m3d-estop { background-color: transparent; border-radius: 999px; padding: S(.15); }
+button.m3d-btn.m3d-estop:active { background-color: alpha(@m3d_err, .3); }
+button.m3d-btn.m3d-back { background-color: @m3d_accent; padding: S(.25) S(.9) S(.25) S(.6); border-radius: S(.7); }
+button.m3d-btn.m3d-back label { color: #ffffff; font-weight: 700; font-size: S(1); }
+button.m3d-btn.m3d-back:active { background-color: shade(@m3d_accent, .8); }
+.m3d-header.m3d-alert { background-color: alpha(@m3d_err, .25); }
+
+/* ---------------------------------------------------------------- bottom tabs */
+.m3d-tabs { background-color: @m3d_bg; padding: S(.3) S(.4) S(.3); border-top: 2px solid @m3d_accent; }
+button.m3d-tab { background-color: transparent; padding: S(.45) S(.2); border-radius: S(.7); }
+button.m3d-tab label { color: @m3d_muted; font-size: S(.78); font-weight: 500; }
+button.m3d-tab.m3d-on label { color: @m3d_accent; font-weight: 700; }
+button.m3d-tab.m3d-on { background-color: alpha(@m3d_accent, .22); box-shadow: inset 0 -3px 0 @m3d_accent; }
+.m3d-compact button.m3d-tab .m3d-btn-label { font-size: 0; }
+
+/* ---------------------------------------------------------------- home (idle) */
+.m3d-home { padding: S(.5) S(.8) S(.6); }
+.m3d-reading { background-color: transparent; padding: S(.2) S(.3); }
+.m3d-reading .m3d-big { font-size: S(2.2); font-weight: 300; }
+.m3d-reading .m3d-target { font-size: S(.85); color: @m3d_accent; font-weight: 700; }
+.m3d-reading .m3d-name { font-size: S(.85); color: @m3d_muted; }
+.m3d-lastfile .m3d-fname { font-weight: 600; }
+.m3d-lastfile .m3d-sub { font-size: S(.82); color: @m3d_muted; }
+.m3d-thumb { background-color: @m3d_press; border-radius: S(.6); }
+
+/* ---------------------------------------------------------------- printing */
+.m3d-job { padding: S(.4) S(.7) S(.5); }
+.m3d-job .m3d-pct { font-size: S(1.9); font-weight: 300; }
+.m3d-job .m3d-layer { font-size: S(.85); color: @m3d_muted; }
+.m3d-job .m3d-fname { font-weight: 700; font-size: S(1); }
+.m3d-job .m3d-when { font-size: S(1.6); font-weight: 300; }
+.m3d-job .m3d-sub { font-size: S(.82); color: @m3d_muted; }
+.m3d-job .m3d-status { font-size: S(.82); font-weight: 700; color: @m3d_accent; }
+.m3d-job .m3d-status.m3d-st-paused { color: @m3d_warn; }
+.m3d-job .m3d-status.m3d-st-done { color: @m3d_ok; }
+.m3d-job .m3d-status.m3d-st-error { color: @m3d_err; }
+.m3d-stats { background-color: @m3d_surface; border-radius: S(.9); padding: S(.35) S(.3); }
+.m3d-stat { padding: S(.1) S(.55); border-left: 1px solid @m3d_line; }
+.m3d-stat.first { border-left: none; }
+.m3d-stat .m3d-k { font-size: S(.74); color: @m3d_muted; }
+.m3d-stat .m3d-v { font-size: S(1.12); font-weight: 700; }
+.m3d-stat .m3d-u { font-size: S(.72); color: @m3d_muted; }
+button.m3d-btn.m3d-ctrl { padding: S(.35) S(.5); border-radius: S(.8); }
+button.m3d-btn.m3d-ctrl label { font-size: S(1); font-weight: 700; }
+button.m3d-btn.m3d-ctrl .m3d-mode { color: @m3d_muted; font-weight: 500; font-size: S(.8); }
+button.m3d-btn.m3d-objbtn { padding: S(.3) S(.5); border-radius: S(.8); }
+.m3d-objbtn .m3d-objcount { font-weight: 700; font-size: S(.9); }
+.m3d-objbtn .m3d-objword { font-size: S(.7); color: @m3d_muted; }
+
+/* speed sheet */
+button.m3d-btn.m3d-mode-btn { padding: S(.6) S(.3); border-radius: S(.9); border: 2px solid transparent; }
+dialog.m3d-dialog button.m3d-mode-btn { border: 2px solid @m3d_line; margin: 0; }
+dialog.m3d-dialog button.m3d-mode-btn.selected { background-color: alpha(@m3d_accent, .16); border-color: @m3d_accent; }
+button.m3d-btn.m3d-mode-btn.selected { background-color: alpha(@m3d_accent, .16); border-color: @m3d_accent; }
+button.m3d-btn.m3d-mode-btn.selected label { color: @m3d_text; }
+.m3d-mode-btn .m3d-pctlbl { color: @m3d_muted; font-size: S(.82); font-weight: 500; }
+
+/* ---------------------------------------------------------------- sub-screen top bar */
+.m3d-topbar { padding: 0 0 S(.2); }
+.m3d-topbar .m3d-h2 { font-size: S(1.1); font-weight: 600; }
+.m3d-topbar .m3d-note { font-size: S(.82); color: @m3d_muted; }
+
+/* ---------------------------------------------------------------- z offset */
+.m3d-zo { padding: S(.4) S(.7) S(.5); }
+button.m3d-btn.m3d-zo-btn { border-radius: S(1); padding: S(.4); }
+.m3d-zo-btn .m3d-b { font-size: S(1.15); font-weight: 700; }
+.m3d-zo-btn .m3d-small { font-size: S(.78); color: @m3d_muted; font-weight: 400; }
+.m3d-zo-view { border: 1px solid @m3d_surface; border-radius: S(1); padding: S(.6); }
+.m3d-zo-num { font-size: S(2.4); font-weight: 300; }
+.m3d-zo-unit { font-size: S(.9); color: @m3d_muted; }
+.m3d-zo-saved { font-size: S(.78); color: @m3d_muted; }
+.m3d-seg { background-color: @m3d_surface; border-radius: S(.8); padding: S(.2); }
+button.m3d-btn.m3d-segbtn { background-color: transparent; border-radius: S(.6); padding: S(.45) S(.2); }
+button.m3d-btn.m3d-segbtn label { color: @m3d_muted; font-weight: 500; }
+button.m3d-btn.m3d-segbtn.selected { background-color: @m3d_accent; }
+button.m3d-btn.m3d-segbtn.selected label { color: #ffffff; }
+
+/* ---------------------------------------------------------------- exclude */
+.m3d-ex { padding: S(.4) S(.7) S(.5); }
+.m3d-exmap { background-color: @m3d_surface; border-radius: S(.9); }
+.m3d-exrow { background-color: @m3d_surface; border-radius: S(.8); padding: S(.3) S(.4) S(.3) S(.7); }
+.m3d-exrow.gone { opacity: .55; }
+.m3d-exrow .m3d-num { background-color: alpha(@m3d_accent, .22); color: @m3d_accent; border-radius: 999px;
+    min-width: S(1.7); min-height: S(1.7); font-weight: 700; font-size: S(.85); }
+.m3d-exrow.gone .m3d-num { background-color: @m3d_press; color: @m3d_muted; }
+.m3d-exrow .m3d-nm { font-weight: 600; }
+.m3d-exrow .m3d-st { font-size: S(.8); color: @m3d_muted; }
+.m3d-exrow .m3d-st.now { color: @m3d_accent; }
+
+/* ---------------------------------------------------------------- temps */
+.m3d-temps { padding: S(.4) S(.7) S(.5); }
+.m3d-trow { background-color: @m3d_surface; border-radius: S(.9); padding: S(.45) S(.7); }
+.m3d-trow .m3d-nm { font-weight: 600; }
+.m3d-trow .m3d-cur { font-size: S(1.7); font-weight: 300; }
+.m3d-trow .m3d-pidrun { color: @m3d_accent; font-weight: 600; font-size: S(.82); }
+button.m3d-btn.m3d-step { background-color: @m3d_press; border-radius: 999px; min-width: S(2.5); min-height: S(2.5); padding: 0; }
+button.m3d-btn.m3d-target { background-color: transparent; min-width: S(4.2); padding: S(.2) S(.3); }
+button.m3d-btn.m3d-target label { font-size: S(1.35); font-weight: 700; }
+button.m3d-btn.m3d-pidbtn { background-color: transparent; padding: S(.2) S(.4); }
+button.m3d-btn.m3d-pidbtn label { color: @m3d_muted; font-size: S(.78); }
+.m3d-presets-title { font-size: S(.85); color: @m3d_muted; font-weight: 600; }
+button.m3d-btn.m3d-chip { border-radius: S(.8); padding: S(.35) S(.6); }
+.m3d-chip .m3d-chipname { font-weight: 700; }
+.m3d-chip .m3d-chiptemps { font-size: S(.76); color: @m3d_muted; font-weight: 400; }
+button.m3d-btn.m3d-delbadge { background-color: @m3d_err; border-radius: 999px; padding: S(.1); min-width: S(1.4); min-height: S(1.4); }
+button.m3d-btn.m3d-delbadge label { color: #ffffff; font-weight: 800; }
+
+/* keypad screen */
+.m3d-kp { padding: S(.5) S(.8); }
+.m3d-kp-title { font-size: S(1.1); font-weight: 600; }
+.m3d-kp-display { background-color: @m3d_surface; border-radius: S(.8); padding: S(.4) S(.8);
+    font-size: S(2.2); font-weight: 300; }
+button.m3d-btn.m3d-key { min-height: S(2.4); border-radius: S(.7); }
+button.m3d-btn.m3d-key label { font-size: S(1.3); font-weight: 600; }
+
+/* ---------------------------------------------------------------- move */
+.m3d-move { padding: S(.5) S(.7); }
+.m3d-pos { background-color: @m3d_surface; border-radius: S(.8); padding: S(.4) S(.75); }
+.m3d-pos .m3d-axis { color: @m3d_muted; font-weight: 800; font-size: S(.8); }
+.m3d-pos .m3d-axis-x { color: #ef6b6b; }
+.m3d-pos .m3d-axis-y { color: #4cc38a; }
+.m3d-pos .m3d-axis-z { color: @m3d_accent; }
+.m3d-pos .m3d-val { font-weight: 700; font-size: S(1.45); }
+button.m3d-btn.m3d-pad { border-radius: 999px; background-color: @m3d_surface; padding: 0; }
+button.m3d-btn.m3d-pad-home { border-radius: S(.9); background-color: @m3d_accent; padding: 0; box-shadow: none; }
+button.m3d-btn.m3d-pad-home:active { background-color: shade(@m3d_accent, .8); }
+button.m3d-btn.m3d-zbtn { border-radius: S(.9); }
+button.m3d-btn.m3d-dist { border-radius: S(.7); padding: S(.3) S(.2); }
+button.m3d-btn.m3d-dist label { color: @m3d_muted; }
+button.m3d-btn.m3d-dist.selected { background-color: @m3d_accent; }
+button.m3d-btn.m3d-dist.selected label { color: #ffffff; }
+
+/* ---------------------------------------------------------------- more */
+.m3d-more { padding: S(.4) S(.7) S(.5); }
+button.m3d-btn.m3d-tool { border-radius: S(.9); padding: S(.5) S(.3); }
+button.m3d-btn.m3d-tool label { font-weight: 600; font-size: S(.92); }
+
+/* ---------------------------------------------------------------- files */
+.m3d-files { padding: S(.3) S(.6) S(.4); }
+button.m3d-btn.m3d-filerow { border-radius: S(.8); padding: S(.35) S(.6); }
+.m3d-filerow .m3d-fname { font-weight: 600; }
+.m3d-filerow .m3d-sub { font-size: S(.8); color: @m3d_muted; font-weight: 400; }
+
+/* ---------------------------------------------------------------- sheets (dialogs) */
+dialog.m3d-dialog, dialog.m3d-dialog > box { background-color: @m3d_bg; }
+/* inner boxes, icons and labels stay transparent: no dark squares inside buttons */
+dialog.m3d-dialog box box, dialog.m3d-dialog button box, dialog.m3d-dialog image,
+dialog.m3d-dialog label, dialog.m3d-dialog grid { background-color: transparent; background-image: none; }
+.m3d-sheet { padding: S(.6) S(.8); }
+.m3d-sheet label { color: @m3d_text; }
+.m3d-sheet .m3d-sheet-title { font-size: S(1.2); font-weight: 700; }
+.m3d-sheet .m3d-sheet-text { color: @m3d_muted; }
+dialog.m3d-dialog button { background-image: none; box-shadow: none; text-shadow: none; border: none;
+    background-color: @m3d_surface; border-radius: S(.8); margin: S(.25); }
+dialog.m3d-dialog button label { color: @m3d_text; font-weight: 700; }
+dialog.m3d-dialog button.dialog-error { background-color: @m3d_err; }
+dialog.m3d-dialog button.dialog-error label { color: #ffffff; }
+dialog.m3d-dialog button.dialog-primary { background-color: @m3d_accent; }
+dialog.m3d-dialog button.dialog-primary label { color: #ffffff; }
+.m3d-sheet entry { background-color: @m3d_surface; color: @m3d_text; border: 1px solid @m3d_line;
+    border-radius: S(.6); padding: S(.4) S(.6); font-size: S(1.1); }
+
+/* files header (sort / refresh / view) */
+.m3d-files { padding: S(.3) S(.6) 0; }
+.m3d-filehead { padding-bottom: S(.4); }
+.m3d-filehead button { background-image: none; background-color: @m3d_surface; border: none; box-shadow: none;
+    text-shadow: none; border-radius: S(.7); padding: S(.25) S(.5); min-height: S(2.2); }
+.m3d-filehead button label { color: @m3d_text; font-weight: 600; }
+.m3d-files flowboxchild { padding: 0; background-color: transparent; }
+.m3d-files .gcode-separator { background-color: transparent; min-height: 0; }
+button.m3d-btn.m3d-thumb { background-color: @m3d_press; padding: S(.1); border-radius: S(.6); }
+.m3d-job .m3d-when { color: @m3d_text; }
+
+/* ---------------------------------------------------------------- fans */
+.m3d-fanrow { background-color: @m3d_surface; border-radius: S(.9); padding: S(.5) S(.7); }
+.m3d-fanrow .m3d-nm { font-weight: 700; font-size: S(1.05); }
+.m3d-fanrow .m3d-sub { color: @m3d_muted; font-size: S(.78); }
+.m3d-fanrow .m3d-fanpct { font-weight: 700; font-size: S(1.5); }
+.m3d-fanrow .m3d-fanpct.off { color: @m3d_muted; }
+.m3d-fanrow progressbar trough { min-height: S(.45); border-radius: S(.3); background-color: @m3d_press; border: none; }
+.m3d-fanrow progressbar progress { min-height: S(.45); border-radius: S(.3); background-color: @m3d_accent; border: none; }
+.m3d-fanrow .m3d-seg { background-color: @m3d_bg; }
+button.m3d-btn.m3d-fanstep { background-color: @m3d_bg; border-radius: S(.6); padding: S(.3); }
+
+/* middle area wrapper (keeps the tab bar fixed) */
+scrolledwindow.m3d-contentscroll, scrolledwindow.m3d-contentscroll > viewport { background-color: transparent; border: none; }
+scrolledwindow.m3d-contentscroll undershoot, scrolledwindow.m3d-contentscroll overshoot { background: none; }
+
+/* stock KlipperScreen dialogs (e.g. Cancel print): solid buttons with white text, never red on red */
+.dialog button.dialog-error, dialog button.dialog-error { background-color: @m3d_err; background-image: none; border-color: @m3d_err; }
+.dialog button.dialog-error label, dialog button.dialog-error label { color: #ffffff; }
+.dialog button.dialog-warning, dialog button.dialog-warning { background-color: @m3d_warn; background-image: none; border-color: @m3d_warn; }
+.dialog button.dialog-warning label, dialog button.dialog-warning label { color: #ffffff; }
+
+/* Home: Preheat stands out */
+button.m3d-btn.m3d-preheat { background-color: alpha(@m3d_accent, .18); border: 1px solid alpha(@m3d_accent, .55);
+    border-radius: S(.8); padding: S(.35) S(1.1); }
+button.m3d-btn.m3d-preheat label { color: @m3d_text; font-weight: 700; }
+button.m3d-btn.m3d-preheat:active { background-color: alpha(@m3d_accent, .32); }
+
+/* ---------------------------------------------------------------- every pop-up (Make3D sheet look)
+   ".dialog.m3d-dialog" outranks the theme's ".dialog button.dialog-*" rules */
+dialog.m3d-dialog.dialog { background-color: @m3d_bg; background-image: none; }
+dialog.m3d-dialog.dialog > box, dialog.m3d-dialog.dialog > box > box { background-color: transparent; }
+dialog.m3d-dialog.dialog label.m3d-dialog-text { color: @m3d_text; font-size: S(1.25); font-weight: 600; }
+dialog.m3d-dialog.dialog .m3d-sheet-title { font-size: S(1.35); }
+dialog.m3d-dialog.dialog .m3d-sheet-text { font-size: S(1); color: @m3d_muted; }
+dialog.m3d-dialog.dialog button.dialog-default, dialog.m3d-dialog.dialog button.dialog-secondary,
+dialog.m3d-dialog.dialog button.dialog-primary, dialog.m3d-dialog.dialog button.dialog-info,
+dialog.m3d-dialog.dialog button.dialog-warning, dialog.m3d-dialog.dialog button.dialog-error {
+    background-image: none; box-shadow: none; text-shadow: none; border: none;
+    border-radius: S(.9); margin: 0; padding: S(.3); }
+dialog.m3d-dialog.dialog button.dialog-default, dialog.m3d-dialog.dialog button.dialog-secondary {
+    background-color: @m3d_surface; border: 1px solid @m3d_line; }
+dialog.m3d-dialog.dialog button.dialog-default label, dialog.m3d-dialog.dialog button.dialog-secondary label {
+    color: @m3d_text; font-weight: 700; font-size: S(1.05); }
+dialog.m3d-dialog.dialog button.dialog-primary, dialog.m3d-dialog.dialog button.dialog-info { background-color: @m3d_accent; }
+dialog.m3d-dialog.dialog button.dialog-warning { background-color: @m3d_warn; }
+dialog.m3d-dialog.dialog button.dialog-error { background-color: @m3d_err; }
+dialog.m3d-dialog.dialog button.dialog-primary label, dialog.m3d-dialog.dialog button.dialog-info label,
+dialog.m3d-dialog.dialog button.dialog-warning label, dialog.m3d-dialog.dialog button.dialog-error label {
+    color: #ffffff; font-weight: 700; font-size: S(1.05); }
+dialog.m3d-dialog.dialog button:active { opacity: .85; }

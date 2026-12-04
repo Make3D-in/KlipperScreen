@@ -66,7 +66,7 @@ class Keypad(Gtk.Box):
         ok.set_vexpand(False)
 
         self.pid = self._gtk.Button(
-            'heat-up', _('Calibrate') + ' PID', "color2", self._gtk.bsidescale, Gtk.PositionType.LEFT, 1
+            'heat-up', _('Calibrate PID'), "color2", self._gtk.bsidescale, Gtk.PositionType.LEFT, 1
         )
         self.pid.set_vexpand(False)
         self.pid.connect("clicked", self.keypad_clicked, "PID")
@@ -75,9 +75,11 @@ class Keypad(Gtk.Box):
 
         self.add(self.top_box)
         self.add(numpad)
-        self.bottom = Gtk.Box()
-        self.bottom.add(self.pid)
-        self.bottom.add(ok)
+        self.bottom = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.bottom.set_homogeneous(True)
+        self.bottom.set_margin_top(8)
+        self.bottom.pack_start(self.pid, True, True, 0)
+        self.bottom.pack_start(ok, True, True, 0)
         self.add(self.bottom)
 
         self.labels["keypad"] = numpad

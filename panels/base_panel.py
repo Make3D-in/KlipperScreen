@@ -9,6 +9,7 @@ from jinja2 import Environment
 from datetime import datetime
 from math import log
 from ks_includes.screen_panel import ScreenPanel
+from ks_includes import make3d_ui as m3d
 
 try:
     import psutil
@@ -19,6 +20,20 @@ except ImportError:
 
 
 class BasePanel(ScreenPanel):
+    # Bottom tabs: control name -> (icon, label, panel it opens)
+    TABS = [
+        ("home", "home_sidebar", "Home", None),
+        ("move", "move", "Move", "move"),
+        ("temperature", "heat-up", "Temps", "temperature"),
+        ("print", "files", "Files", "gcodes"),
+        ("more", "more", "More", "more"),
+    ]
+    # Panels that are a tab's own screen: they show the Make3D brand instead of Back + title
+    ROOT_PANELS = {"main_menu", "job_status", "move", "temperature", "gcodes", "more", "splash_screen",
+                   "printer_select"}
+    # Screens that draw their own Back + title bar inside the content
+    OWN_TOPBAR = {"zoffset", "exclude"}
+
     def __init__(self, screen, title=None):
         super().__init__(screen, title)
         self.current_panel = None
@@ -31,102 +46,172 @@ class BasePanel(ScreenPanel):
         self.current_extruder = None
         self.last_usage_report = datetime.now()
         self.usage_report = 0
-        # Action bar buttons
+        self.ip_tick = 0
         self.abscale = self.bts * 1.1
-        self.control['back'] = self._gtk.Button('back', scale=self.abscale)
+        m3d.load_css(screen)
+        fs = m3d.fs(screen)
+        self.compact = screen.width <= 520 and screen.height <= 360
+
+        # ---- bottom tabs
+        self.action_bar = m3d.box(False, m3d.S(screen, .2), "m3d-tabs", homogeneous=True)
+        self.action_bar.set_hexpand(True)
+        tab_icon = 1.9 if self.compact else 2.1  # icon-only tabs, so the icons can be bigger
+        if m3d.is_light(screen):  # z-bolt-light's home_sidebar.svg is white (made for a dark sidebar)
+            self.TABS = [("home", "home", "Home", None)] + self.TABS[1:]
+        for name, icon, text, _panel in self.TABS:
+            btn = m3d.button(screen, icon, None, "m3d-tab", icon_size=tab_icon, vertical=True)
+            btn.set_tooltip_text(_(text))
+            btn.set_name(icon)
+            btn.set_hexpand(True)
+            btn.connect("clicked", self.tab_clicked, name)
+            self.control[name] = btn
+            self.action_bar.pack_start(btn, True, True, 0)
+
+        # ---- controls other code still expects to exist
+        self.control['back'] = m3d.button(screen, "back", _("Back"), "m3d-back", "primary", icon_size=1.2,
+                                          color="#ffffff")
         self.control['back'].connect("clicked", self.back)
-        self.control['home'] = self._gtk.Button('main', scale=self.abscale)
-        self.control['home'].connect("clicked", self._screen._menu_go_back, True)
-        for control in self.control:
-            self.set_control_sensitive(False, control)
-        self.control['estop'] = self._gtk.Button('emergency', scale=self.abscale)
+        self.control['back'].get_child().show_all()
+        self.control['back'].set_no_show_all(True)
+        self.control['back'].set_visible(False)
+        self.control['estop'] = m3d.button(screen, "emergency", None, "m3d-estop", icon_size=1.55)
         self.control['estop'].connect("clicked", self.emergency_stop)
-        self.control['estop'].set_no_show_all(True)
-        self.shutdown = {
-            "panel": "shutdown",
-        }
-        self.control['shutdown'] = self._gtk.Button('shutdown', scale=self.abscale)
-        self.control['shutdown'].connect("clicked", self.menu_item_clicked, self.shutdown)
+        self.shutdown = {"panel": "shutdown"}
+        self.control['shutdown'] = Gtk.Button()
         self.control['shutdown'].set_no_show_all(True)
-        self.control['printer_select'] = self._gtk.Button('shuffle', scale=self.abscale)
+        self.control['printer_select'] = Gtk.Button()
         self.control['printer_select'].connect("clicked", self._screen.show_printer_select)
         self.control['printer_select'].set_no_show_all(True)
-
-        self.shorcut = {
-            "panel": "gcode_macros",
-            "icon": "custom-script",
-        }
-        self.control['shortcut'] = self._gtk.Button(self.shorcut['icon'], scale=self.abscale)
-        self.control['shortcut'].connect("clicked", self.menu_item_clicked, self.shorcut)
+        self.shorcut = {"panel": "gcode_macros", "icon": "custom-script"}
+        self.control['shortcut'] = Gtk.Button()
         self.control['shortcut'].set_no_show_all(True)
-
-        # Any action bar button should close the keyboard
+        self.control['macros'] = Gtk.Button()
+        self.control['macros'].set_no_show_all(True)
         for item in self.control:
-            self.control[item].connect("clicked", self._screen.remove_keyboard)
+            if isinstance(self.control[item], Gtk.Button):
+                self.control[item].connect("clicked", self._screen.remove_keyboard)
 
-        # Action bar
-        self.action_bar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
-        if self._screen.vertical_mode:
-            self.action_bar.set_hexpand(True)
-            self.action_bar.set_vexpand(False)
-        else:
-            self.action_bar.set_hexpand(False)
-            self.action_bar.set_vexpand(True)
-        self.action_bar.get_style_context().add_class('action_bar')
-        self.action_bar.set_size_request(self._gtk.action_bar_width, self._gtk.action_bar_height)
-        self.action_bar.add(self.control['back'])
-        self.action_bar.add(self.control['home'])
-        self.action_bar.add(self.control['printer_select'])
-        self.action_bar.add(self.control['shortcut'])
-        self.action_bar.add(self.control['estop'])
-        self.action_bar.add(self.control['shutdown'])
-        self.show_printer_select(len(self._config.get_printers()) > 1)
+        # ---- header: [Back title | logo Make3D * state] ........ wifi IP  E-stop
+        self.control['temp_box'] = Gtk.Box(spacing=10)  # kept for compatibility, not shown
+        self.titlelbl = m3d.label("", "m3d-title", xalign=0, ellipsize=True)
+        self.titlelbl.set_no_show_all(True)
 
-        # Titlebar
+        self.brand = m3d.box(False, m3d.S(screen, .4))
+        logo = self._gtk.Image("make3d", fs * 1.35, fs * 1.35)
+        self.brand.pack_start(logo, False, False, 0)
+        self.brand.pack_start(m3d.label("Make3D", "m3d-brand"), False, False, 0)
+        self.state_dot = m3d.label("\u25cf", "m3d-dot")
+        self.state_lbl = m3d.label("", "m3d-state")
+        self.brand.pack_start(self.state_dot, False, False, m3d.S(screen, .15))
+        self.brand.pack_start(self.state_lbl, False, False, 0)
+        self.brand.set_no_show_all(True)
+        for w in self.brand.get_children():
+            w.show()
 
-        # This box will be populated by show_heaters
-        self.control['temp_box'] = Gtk.Box(spacing=10)
-
-        self.titlelbl = Gtk.Label(hexpand=True, halign=Gtk.Align.CENTER, ellipsize=Pango.EllipsizeMode.END)
-
-        self.control['time'] = Gtk.Label(label="00:00 AM")
-        self.control['time_box'] = Gtk.Box(halign=Gtk.Align.END)
-        self.control['time_box'].pack_end(self.control['time'], True, True, 10)
+        self.wifi_icons = self.load_wifi_icons()
+        self.control['wifi_icon'] = self._gtk.Image()
+        self.control['wifi_icon'].set_from_pixbuf(self.wifi_icons['excellent'])
+        self.control['time'] = m3d.label("", "m3d-ip")
+        self.control['time_box'] = m3d.box(False, m3d.S(screen, .35))
+        self.control['time_box'].pack_start(self.control['wifi_icon'], False, False, 0)
+        self.control['time_box'].pack_start(self.control['time'], False, False, 0)
 
         self.battery_icons = self.load_battery_icons()
         self.labels['battery'] = Gtk.Label()
         self.labels['battery_icon'] = self._gtk.Image()
         self.labels['battery_icon'].set_from_pixbuf(self.battery_icons['unknown'])
-        self.control['battery_box'] = Gtk.Box(halign=Gtk.Align.END)
+        self.control['battery_box'] = Gtk.Box()
         self.control['battery_box'].set_no_show_all(True)
         self.control['battery_box'].add(self.labels['battery'])
         self.control['battery_box'].add(self.labels['battery_icon'])
         for widget in self.control['battery_box']:
             widget.show()
 
-        self.titlebar = Gtk.Box(spacing=5, valign=Gtk.Align.CENTER)
-        self.titlebar.get_style_context().add_class("title_bar")
-        self.titlebar.add(self.control['temp_box'])
-        self.titlebar.add(self.titlelbl)
-        self.titlebar.add(self.control['time_box'])
-        self.titlebar.add(self.control['battery_box'])
+        self.titlebar = m3d.box(False, m3d.S(screen, .5), "m3d-header", "title_bar")
+        left = m3d.box(False, m3d.S(screen, .3))
+        left.pack_start(self.control['back'], False, False, 0)
+        left.pack_start(self.brand, False, False, 0)
+        left.pack_start(self.titlelbl, True, True, 0)
+        right = m3d.box(False, m3d.S(screen, .6))
+        right.pack_start(self.control['battery_box'], False, False, 0)
+        right.pack_start(self.control['time_box'], False, False, 0)
+        right.pack_start(self.control['estop'], False, False, 0)
+        self.titlebar.pack_start(left, True, True, 0)
+        self.titlebar.pack_end(right, False, False, 0)
         self.set_title(title)
 
-        # Main layout
+        # ---- layout: header / content / tabs (same in landscape and portrait)
         self.main_grid = Gtk.Grid()
-
-        if self._screen.vertical_mode:
-            self.main_grid.attach(self.titlebar, 0, 0, 1, 1)
-            self.main_grid.attach(self.content, 0, 1, 1, 1)
-            self.main_grid.attach(self.action_bar, 0, 2, 1, 1)
-            self.action_bar.set_orientation(orientation=Gtk.Orientation.HORIZONTAL)
-        else:
-            self.main_grid.attach(self.action_bar, 0, 0, 1, 2)
-            self.action_bar.set_orientation(orientation=Gtk.Orientation.VERTICAL)
-            self.main_grid.attach(self.titlebar, 1, 0, 1, 1)
-            self.main_grid.attach(self.content, 1, 1, 1, 1)
+        m3d.cls(self.main_grid, "m3d-root", "m3d-compact" if self.compact else None)
+        self.titlebar.set_hexpand(True)
+        self.content.set_hexpand(True)
+        self.content.set_vexpand(True)
+        self.main_grid.attach(self.titlebar, 0, 0, 1, 1)
+        # the middle area can never push the tab bar down: content that is too tall scrolls instead
+        self.content_scroll = Gtk.ScrolledWindow()
+        self.content_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.content_scroll.set_shadow_type(Gtk.ShadowType.NONE)
+        self.content_scroll.set_hexpand(True)
+        self.content_scroll.set_vexpand(True)
+        m3d.cls(self.content_scroll, "m3d-contentscroll")
+        self.content_scroll.add(self.content)
+        self.main_grid.attach(self.content_scroll, 0, 1, 1, 1)
+        self.main_grid.attach(self.action_bar, 0, 2, 1, 1)
 
         self.update_time()
+        self.show_header_for("main_menu")
+        self.highlight_sidebar("main_menu")
+
+    def tab_clicked(self, widget, name):
+        panel = dict((t[0], t[3]) for t in self.TABS)[name]
+        cur = self._screen._cur_panels[-1] if self._screen._cur_panels else ""
+        if name == "home":
+            if len(self._screen._cur_panels) > 1:
+                self._screen._menu_go_back(home=True)
+            return
+        if cur == panel:
+            return
+        # leave the current tab first so the stack never grows tab after tab
+        while len(self._screen._cur_panels) > 1:
+            self._screen._remove_current_panel()
+            del self._screen._cur_panels[-1]
+        self._screen.show_panel(panel)
+
+    def show_header_for(self, panel_name):
+        root = panel_name in self.ROOT_PANELS or panel_name in self.OWN_TOPBAR or not panel_name
+        self.brand.set_visible(root)
+        self.control['back'].set_visible(not root and len(self._screen._cur_panels) > 1)
+        self.titlelbl.set_visible(not root)
+
+    def update_state(self):
+        printer = self._printer
+        state = printer.state if printer else "disconnected"
+        ps = printer.get_stat("print_stats", "state") if printer else ""
+        text, dot = {
+            "ready": (_("Ready"), "ok"),
+            "printing": (_("Printing"), "busy"),
+            "paused": (_("Paused"), "warn"),
+            "error": (_("Error"), "err"),
+            "shutdown": (_("Shutdown"), "err"),
+            "startup": (_("Starting"), "warn"),
+        }.get(state, (_("Offline"), "err"))
+        if state == "ready" and ps == "complete":
+            text = _("Done")
+        self.state_lbl.set_text(text)
+        ctx = self.state_dot.get_style_context()
+        for c in ("ok", "busy", "warn", "err"):
+            ctx.remove_class(c)
+        ctx.add_class(dot)
+
+    def load_wifi_icons(self):
+        img_size = m3d.fs(self._screen) * 1.2
+        return {
+            'excellent': self._gtk.PixbufFromIcon('wifi_excellent', img_size, img_size),
+            'good': self._gtk.PixbufFromIcon('wifi_good', img_size, img_size),
+            'fair': self._gtk.PixbufFromIcon('wifi_fair', img_size, img_size),
+            'weak': self._gtk.PixbufFromIcon('wifi_weak', img_size, img_size),
+            'warning': self._gtk.PixbufFromIcon('warning', img_size, img_size),          
+        }
 
     def load_battery_icons(self):
         img_size = self._gtk.img_scale * self.bts
@@ -141,72 +226,20 @@ class BasePanel(ScreenPanel):
         }
 
     def reload_icons(self):
-        button: Gtk.Button
-        for button in self.action_bar.get_children():
-            img = button.get_image()
-            name = button.get_name()
-            pixbuf = img.get_pixbuf()
-            if pixbuf is not None:
-                size = pixbuf.get_width()
-            else:
-                logging.error(f"Couldn't get pixbuf for {name},"
-                              f"a custom theme may have caused this")
-                size = self._gtk.img_scale * self.abscale * 1.4
-            button.set_image(self._gtk.Image(name, size, size))
-
+        m3d.load_css(self._screen)
+        tab_icon = 1.9 if self.compact else 2.1  # icon-only tabs, so the icons can be bigger
+        for name, icon, _text, _panel in self.TABS:
+            m3d.set_button_icon(self._screen, self.control[name], icon, tab_icon)
+        m3d.set_button_icon(self._screen, self.control['back'], "back", 1.2, "#ffffff")
+        m3d.set_button_icon(self._screen, self.control['estop'], "emergency", 1.55)
+        self.wifi_icons = self.load_wifi_icons()
         self.battery_icons = self.load_battery_icons()
         self.battery_percentage()
 
     def show_heaters(self, show=True):
         for child in self.control['temp_box'].get_children():
             self.control['temp_box'].remove(child)
-        if self._printer is None or not show:
-            return
-        try:
-            devices = self._printer.get_temp_devices()
-            if not devices:
-                return
-            img_size = self._gtk.img_scale * self.bts
-            for device in devices:
-                self.labels[device] = Gtk.Label(ellipsize=Pango.EllipsizeMode.START)
-                self.labels[f'{device}_box'] = Gtk.Box()
-                icon = self.get_icon(device, img_size)
-                if icon is not None:
-                    self.labels[f'{device}_box'].pack_start(icon, False, False, 3)
-                self.labels[f'{device}_box'].pack_start(self.labels[device], False, False, 0)
-
-            # Limit the number of items according to resolution
-            nlimit = int(round(log(self._screen.width, 10) * 5 - 10.5))
-            n = 0
-            if len(self._printer.get_tools()) > (nlimit - 1):
-                self.current_extruder = self._printer.get_stat("toolhead", "extruder")
-                if self.current_extruder and f"{self.current_extruder}_box" in self.labels:
-                    self.control['temp_box'].add(self.labels[f"{self.current_extruder}_box"])
-            else:
-                self.current_extruder = False
-            for device in devices:
-                if n >= nlimit:
-                    break
-                if device.startswith("extruder") and self.current_extruder is False:
-                    self.control['temp_box'].add(self.labels[f"{device}_box"])
-                    n += 1
-                elif device.startswith("heater"):
-                    self.control['temp_box'].add(self.labels[f"{device}_box"])
-                    n += 1
-            for device in devices:
-                # Users can fill the bar if they want
-                if n >= nlimit + 1:
-                    break
-                name = device.split()[1] if len(device.split()) > 1 else device
-                for item in self.titlebar_items:
-                    if name == item:
-                        self.control['temp_box'].add(self.labels[f"{device}_box"])
-                        n += 1
-                        break
-
-            self.control['temp_box'].show_all()
-        except Exception as e:
-            logging.debug(f"Couldn't create heaters box: {e}")
+        return
 
     def get_icon(self, device, img_size):
         if device.startswith("extruder"):
@@ -235,19 +268,33 @@ class BasePanel(ScreenPanel):
             self.battery_update = GLib.timeout_add_seconds(60, self.battery_percentage)
 
     def add_content(self, panel):
-        printing = self._printer and self._printer.state in {"printing", "paused"}
         connected = self._printer and self._printer.state not in {'disconnected', 'startup', 'shutdown', 'error'}
         printer_select = 'printer_select' not in self._screen._cur_panels
-        self.control['estop'].set_visible(printing)
-        self.control['shutdown'].set_visible(not printing)
-        self.show_shortcut(connected and printer_select)
+        self.show_shortcut(False)
         self.show_heaters(connected and printer_select)
-        self.show_printer_select(len(self._config.get_printers()) > 1)
-        for control in ('back', 'home'):
-            self.set_control_sensitive(len(self._screen._cur_panels) > 1, control=control)
+        self.show_printer_select(False)
         self.current_panel = panel
+        panel_name = self._screen._cur_panels[-1] if self._screen._cur_panels else ""
+        for name, *_rest in self.TABS:
+            self.control[name].set_sensitive(connected or name == "home")
         self.set_title(panel.title)
+        self.show_header_for(panel_name)
+        self.update_state()
         self.content.add(panel.content)
+        self.highlight_sidebar(panel_name)
+
+    def highlight_sidebar(self, panel_name):
+        tab = {
+            'main_menu': 'home', 'job_status': 'home', 'zoffset': 'home', 'exclude': 'home',
+            'move': 'move',
+            'temperature': 'temperature', 'preheat': 'temperature',
+            'gcodes': 'print',
+        }.get(panel_name, 'more' if panel_name else 'home')
+        for name, icon, *_rest in self.TABS:
+            ctx = self.control[name].get_style_context()
+            ctx.remove_class("m3d-on")
+            if name == tab:
+                ctx.add_class("m3d-on")
 
     def back(self, widget=None):
         if self.current_panel is None:
@@ -258,11 +305,17 @@ class BasePanel(ScreenPanel):
                 or not hasattr(self.current_panel, "back"):
             self._screen._menu_go_back()
 
+    def settings_clicked(self, widget):
+        self.tab_clicked(widget, "more")
+
+    def macros_clicked(self, widget):
+        self._screen._go_to_submenu(widget, "my_custom_macros")
+
     def process_update(self, action, data):
         if action == "notify_proc_stat_update":
             cpu = data["system_cpu_usage"]["cpu"]
             memory = (data["system_memory"]["used"] / data["system_memory"]["total"]) * 100
-            error = "message_popup_error"
+            error = "m3d-alert"
             ctx = self.titlebar.get_style_context()
             msg = f"CPU: {cpu:2.0f}%    RAM: {memory:2.0f}%"
             if cpu > 80 or memory > 85:
@@ -274,6 +327,7 @@ class BasePanel(ScreenPanel):
                     ctx.add_class(error)
                 self._screen.log_notification(f"{self._screen.connecting_to_printer}: {msg}", 2)
                 self.titlelbl.set_label(msg)
+                self.titlelbl.show()
             elif ctx.has_class(error):
                 if (datetime.now() - self.last_usage_report).seconds < 5:
                     self.titlelbl.set_label(msg)
@@ -318,7 +372,7 @@ class BasePanel(ScreenPanel):
                     elif self.titlebar_name_type == "short":
                         name = device.split()[1] if len(device.split()) > 1 else device
                         name = f"{name[:1].upper()}: "
-                self.labels[device].set_label(f"{name}{temp:.0f}°")
+                self.labels[device].set_label(f"{name}{temp:.0f}\u00b0")
 
         if (self.current_extruder and 'toolhead' in data and 'extruder' in data['toolhead']
                 and data["toolhead"]["extruder"] != self.current_extruder):
@@ -353,37 +407,101 @@ class BasePanel(ScreenPanel):
         )
 
     def set_title(self, title):
-        self.titlebar.get_style_context().remove_class("message_popup_error")
-        if (
-                self._screen.connecting_to_printer != "Printer"
-                and 'printer_select' not in self._screen._cur_panels
-        ):
-            printer = self._screen.connecting_to_printer
-        else:
-            printer = ""
+        self.titlebar.get_style_context().remove_class("m3d-alert")
         if not title:
-            self.titlelbl.set_label(f"{printer}")
+            self.titlelbl.set_label("")
             return
         try:
             env = Environment(extensions=["jinja2.ext.i18n"], autoescape=True)
             env.install_gettext_translations(self._config.get_lang())
-            j2_temp = env.from_string(title)
-            title = j2_temp.render()
+            title = env.from_string(title).render()
         except Exception as e:
             logging.debug(f"Error parsing jinja for title: {title}\n{e}")
+        self.titlelbl.set_label(title)
 
-        self.titlelbl.set_label(f"{printer} {title}")
+    #def update_time(self):
+    #    now = datetime.now()
+    #    confopt = self._config.get_main_config().getboolean("24htime", True)
+    #    if now.minute != self.time_min or self.time_format != confopt:
+    #        if confopt:
+    #            self.control['time'].set_text(f'{now:%H:%M }')
+    #        else:
+    #            self.control['time'].set_text(f'{now:%I:%M %p}')
+    #        self.time_min = now.minute
+    #        self.time_format = confopt
+    #    return True
+
+    @staticmethod
+    def _lan_ip():
+        """This printer's LAN IP without starting a process (no packet is sent)."""
+        import socket
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            sock.connect(("10.255.255.255", 1))
+            ip = sock.getsockname()[0]
+        except OSError:
+            return None
+        finally:
+            sock.close()
+        return None if ip.startswith("127.") or ip == "0.0.0.0" else ip
 
     def update_time(self):
-        now = datetime.now()
-        confopt = self._config.get_main_config().getboolean("24htime", True)
-        if now.minute != self.time_min or self.time_format != confopt:
-            if confopt:
-                self.control['time'].set_text(f'{now:%H:%M }')
-            else:
-                self.control['time'].set_text(f'{now:%I:%M %p}')
-            self.time_min = now.minute
-            self.time_format = confopt
+        self.update_state()
+        self.ip_tick = (self.ip_tick + 1) % 5
+        if self.ip_tick != 1 and self.control['time'].get_text():
+            return True
+        
+        # 1. Get the IP Address
+        ip = self._lan_ip() or "Disconnected"
+            
+        # 2. Get the Live Wi-Fi Signal Strength
+        icon_name = 'warning'
+        if ip != "Disconnected":
+            try:
+                import os
+                if os.path.exists('/proc/net/wireless'):
+                    with open('/proc/net/wireless', 'r') as f:
+                        lines = f.readlines()
+                    if len(lines) > 2:
+                        wifi_line = None
+                        for line in lines[2:]:
+                            if ':' in line:
+                                wifi_line = line
+                                break
+                        
+                        if wifi_line:
+                            data = wifi_line.split()
+                            # Strip trailing dot safely to avoid decimating decimal values (e.g. 53.5 -> 535)
+                            q_str = data[2].rstrip('.')
+                            quality = float(q_str)
+                            
+                            # Standard max link quality is 70 in Linux Wireless Extensions. Convert to percentage.
+                            pct = (quality / 70.0) * 100
+                            if pct >= 75:
+                                icon_name = 'excellent'
+                            elif pct >= 50:
+                                icon_name = 'good'
+                            elif pct >= 25:
+                                icon_name = 'fair'
+                            else:
+                                icon_name = 'weak'
+                        else:
+                            icon_name = 'excellent' # Fallback for wired ethernet
+                    else:
+                        icon_name = 'excellent'
+                else:
+                    icon_name = 'excellent'
+            except Exception as e:
+                logging.error(f"Error parsing wifi signal strength: {e}")
+                icon_name = 'excellent'
+                
+        # 3. Update the Screen
+        # only touch the widgets when something changed (no needless redraws)
+        if self.control['time'].get_text() != ip:
+            self.control['time'].set_text(ip)
+        if getattr(self, "_wifi_shown", None) != icon_name:
+            self._wifi_shown = icon_name
+            self.control['wifi_icon'].set_from_pixbuf(self.wifi_icons[icon_name])
         return True
 
     def get_battery_icon(self, charge: float, plugged: bool):

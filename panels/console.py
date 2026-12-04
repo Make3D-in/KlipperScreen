@@ -17,6 +17,15 @@ COLORS = {
     "warning": "#c9c9c9"
 }
 
+# Readable on light backgrounds (themes whose name contains "light")
+COLORS_LIGHT = {
+    "command": "#1d4ed8",
+    "error": "#dc2626",
+    "response": "#374151",
+    "time": "#6b7280",
+    "warning": "#4b5563"
+}
+
 
 class Panel(ScreenPanel):
     def __init__(self, screen, title):
@@ -82,6 +91,8 @@ class Panel(ScreenPanel):
         self.labels['tb'].set_text("")
 
     def add_gcode(self, msgtype, msgtime, message):
+        light = "light" in (self._config.get_main_config().get("theme", "") or "")
+        COLORS = COLORS_LIGHT if light else globals()["COLORS"]
         if msgtype == "command":
             color = COLORS['command']
         elif message.startswith("!!"):

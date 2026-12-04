@@ -1,17 +1,17 @@
-@define-color color1 #ED6500;
-@define-color color2 #B10080;
-@define-color color3 #009384;
-@define-color color4 #A7E100;
-@define-color bg #13181C;
-@define-color active #324A5E;
-@define-color echo #007D70;
-@define-color error #981E1F;
-@define-color warning #F9A825;
-@define-color warning-text #434343;
-@define-color text white;
-@define-color text-inv black;
-@define-color lines #cccccc;
-@define-color switch-scale-bg #3584E4;
+@define-color color1 #2b303c;
+@define-color color2 #2b303c;
+@define-color color3 #2b303c;
+@define-color color4 #2b303c;
+@define-color bg #0c0f12;
+@define-color active #007acc;
+@define-color echo #007acc;
+@define-color error #d32f2f;
+@define-color warning #f57c00;
+@define-color warning-text #e2e2e2;
+@define-color text #ffffff;
+@define-color text-inv #000000;
+@define-color lines #25313d;
+@define-color switch-scale-bg #007acc;
 
 * {
     color: @text;
@@ -26,7 +26,11 @@ window {
 }
 
 button {
-    background-color: @bg;
+    background-color: #2b303c;
+    border: none;
+    border-bottom: none;
+    border-style: none;
+    border-radius: 4px;
 }
 
 button:active {
@@ -35,23 +39,43 @@ button:active {
 
 .button_active {
     background-color: @active;
-    border-radius: 1em;
+    border-radius: 4px;
 }
 
-button.color1 {
-    border-bottom-color: @color1;
+.action_bar {
+    background-color: @bg;
 }
 
-button.color2 {
-    border-bottom-color: @color2;
+.action_bar button {
+    background-color: #2b303c;
+    border: none;
+    border-radius: 6px;
 }
 
-button.color3 {
-    border-bottom-color: @color3;
+.action_bar button:active,
+.action_bar button.sidebar-active,
+.action_bar button.button_active,
+button.sidebar-active {
+    background-color: @active;
+    border-radius: 6px;
 }
 
+button.color1,
+button.color2,
+button.color3,
 button.color4 {
-    border-bottom-color: @color4;
+    background-color: #2b303c;
+    border: none;
+    border-bottom: none;
+    border-style: none;
+    border-radius: 4px;
+}
+
+button.color1:active,
+button.color2:active,
+button.color3:active,
+button.color4:active {
+    background-color: @active;
 }
 
 button.active {
@@ -60,8 +84,8 @@ button.active {
 
 .active image,
 button.update {
-    background: @color3;
-    border-color: @color3;
+    background: @active;
+    border-color: @active;
 }
 
 button.invalid {
@@ -75,7 +99,7 @@ combobox box button {
 
 treeview.view check,
 switch {
-    background-color: @active;
+    background-color: #1c2b36;
 }
 
 treeview.view check:checked,
@@ -88,8 +112,8 @@ treeview.view check:checked {
 }
 
 entry {
-    background-color: @active;
-    border-color: @bg;
+    background-color: #1c2b36;
+    border-color: #1c2b36;
 }
 
 label {
@@ -107,7 +131,7 @@ menuitem {
 }
 
 trough {
-    background-color: @active;
+    background-color: #1c2b36;
     color: @text;
     border-color: @text-inv;
 }
@@ -130,7 +154,7 @@ scrollbar trough {
 }
 
 scrollbar slider {
-    background-color: @active;
+    background-color: #1c2b36;
 }
 
 textview .time {
@@ -144,7 +168,7 @@ textview .time {
 
 .horizontal_togglebuttons_active {
     background-color: @active;
-    border-color: @color1;
+    border-color: @active;
     box-shadow: 0 0 0 .2em @lines inset;
 }
 
@@ -160,8 +184,16 @@ textview .time {
     border-bottom-color: @lines;
 }
 
-.numpad_key {
-    border-color: @lines;
+grid.numpad button.numpad_key {
+    background-color: #1f272e;
+    border: 1px solid #25313d;
+    border-radius: 6px;
+    font-weight: bold;
+}
+
+grid.numpad button.numpad_key:active {
+    background-color: @active;
+    color: #ffffff;
 }
 
 .message {
@@ -186,6 +218,7 @@ textview .time {
 .message_popup_warning label {
     color: @warning-text;
 }
+
 .message_popup_error {
     background-color: @error;
 }
@@ -216,4 +249,329 @@ textview .time {
 
 .dialog-primary {
     border-bottom-color: @color1;
+}
+
+.home-card {
+    background-color: #2b303c;
+    border: none;
+    border-radius: 6px;
+    padding: 8px;
+    margin: 2px;
+}
+
+.home-card:active {
+    background-color: @active;
+}
+
+.card-title {
+    font-size: 1.10em;
+    font-weight: bold;
+    color: #ffffff;
+}
+
+.dpad-btn {
+    border-radius: 100px;
+    margin: 4px;
+    padding: 0;
+    min-width: 54px;
+    min-height: 54px;
+    background-color: #1f272e;
+    border: none;
+    border-bottom: none;
+    border-style: none;
+}
+
+.dpad-btn:active {
+    background-color: @active;
+}
+
+.temp-dev-lbl {
+    font-size: 1.15em;
+    font-weight: bold;
+}
+
+.temp-val-btn {
+    font-size: 1.25em;
+    font-weight: bold;
+    color: #007acc;
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    box-shadow: none;
+    text-shadow: none;
+}
+
+.temp-val-btn:active {
+    background-color: rgba(0, 122, 204, 0.15);
+}
+
+.temp-jog-btn {
+    background-color: #1f272e;
+    border: 1px solid #25313d;
+    border-radius: 6px;
+    color: #007acc;
+    font-size: 1.5em;
+    font-weight: bold;
+    min-width: 52px;
+    min-height: 52px;
+    padding: 0;
+}
+
+.temp-jog-btn:active {
+    background-color: #007acc;
+    color: #ffffff;
+}
+
+.gcode-separator {
+    margin-top: 4px;
+    margin-bottom: 6px;
+    background-color: @lines;
+    min-height: 1px;
+    border: none;
+}
+
+.pos-btn {
+    background-color: #1f272e;
+    border: 1px solid #25313d;
+    border-radius: 6px;
+    font-size: 1.1em;
+    font-weight: bold;
+    color: #ffffff;
+    min-width: 52px;
+    min-height: 52px;
+    padding: 0;
+}
+
+.pos-btn:active {
+    background-color: #007acc;
+    color: #ffffff;
+}
+
+.preheat-pill {
+    background-color: #1f272e;
+    border: 1px solid #25313d;
+    border-radius: 6px;
+    font-size: 1.05em;
+    font-weight: bold;
+    color: #ffffff;
+    min-height: 36px;
+    padding-left: 10px;
+    padding-right: 10px;
+}
+
+.preheat-temp-text {
+    font-size: 1.15em;
+    font-weight: bold;
+    color: #ffffff;
+}
+
+/* Slim Premium Scrollbar */
+scrollbar,
+scrollbar.vertical {
+    min-width: 8px;
+    min-height: 8px;
+    background-color: transparent;
+}
+
+scrollbar trough {
+    background-color: transparent;
+    min-width: 8px;
+    min-height: 8px;
+}
+
+scrollbar slider {
+    min-width: 8px;
+    min-height: 8px;
+    border-radius: 4px;
+    background-color: #25313d;
+}
+
+scrollbar slider:hover,
+scrollbar slider:active {
+    background-color: @active;
+}
+
+.keypad-left-lbl {
+    font-size: 1.60em;
+    font-weight: bold;
+    color: #ffffff;
+    margin-top: 10px;
+}
+
+.preheat-card-title {
+    font-size: 1.40em;
+    font-weight: bold;
+    color: #ffffff;
+}
+
+.preheat-card-sub {
+    font-size: 1.15em;
+    font-weight: bold;
+    color: #007acc;
+}
+
+.home-temp-val-btn {
+    background-color: transparent;
+    border: none;
+    padding: 4px 8px;
+    margin: 0;
+    min-height: 40px;
+}
+
+.home-temp-val-btn:active {
+    background-color: transparent;
+    color: #007acc;
+}
+
+frame.frame-item {
+    border: none;
+    border-radius: 8px;
+    background-color: #2b303c;
+    margin-bottom: 8px;
+}
+
+frame.frame-item > border {
+    border: none;
+}
+
+.filament_sensor {
+    border-radius: 25px;
+    padding: 4px 12px;
+    min-height: 46px;
+    background-color: #1e293b;
+    border: 1px solid #334155;
+}
+
+.filament_sensor label {
+    color: #94a3b8;
+    font-weight: bold;
+    font-size: 1.05em;
+}
+
+.filament_sensor_detected {
+    background-color: #0369a1;
+    border: 1px solid #0284c7;
+}
+
+.filament_sensor_detected label {
+    color: #ffffff;
+    font-weight: bold;
+    font-size: 1.05em;
+}
+
+.filament_sensor_empty {
+    background-color: #dc2626;
+    border: 1px solid #ef4444;
+}
+
+.filament_sensor_empty label {
+    color: #ffffff;
+    font-weight: bold;
+    font-size: 1.05em;
+}
+
+.filament_sensor_off {
+    background-color: #1e293b;
+    border: 1px solid #334155;
+    opacity: 0.75;
+}
+
+/* Toggle Switch track - OFF state */
+.filament_sensor switch {
+    min-width: 50px;
+    min-height: 26px;
+    border-radius: 15px;
+    margin: 4px 6px;
+    background-color: #334155;
+    border: 1px solid #475467;
+}
+
+/* Toggle Switch track - ON state: Vibrant Emerald Green */
+.filament_sensor switch:checked {
+    background-color: #22c55e;
+    border: 1px solid #16a34a;
+}
+
+/* Toggle Switch Knob Slider - OFF state */
+.filament_sensor switch slider {
+    min-width: 22px;
+    min-height: 22px;
+    border-radius: 11px;
+    background-color: #94a3b8;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+
+/* Toggle Switch Knob Slider - ON state */
+.filament_sensor switch:checked slider {
+    background-color: #ffffff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+
+.keypad-temp-lbl {
+    font-size: 1.5em;
+    font-weight: bold;
+    color: #007acc;
+    margin-top: 6px;
+}
+
+/* Job Status (Printing) Panel Layout & Badges */
+.job-img-card {
+    background-color: transparent;
+    border: none;
+    padding: 0px;
+}
+
+.job-info-card {
+    background-color: transparent;
+    border: none;
+    padding: 0px;
+}
+
+.job-badge {
+    background-color: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 5px;
+    padding: 2px 6px;
+    font-size: 0.88em;
+    font-weight: bold;
+    color: #e2e8f0;
+}
+
+.job-pill {
+    background-color: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-weight: bold;
+    font-size: 0.88em;
+    color: #ffffff;
+}
+
+.job-pill-btn {
+    background-color: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-weight: bold;
+    font-size: 1.05em;
+    color: #ffffff;
+}
+
+.job-pill-btn:active {
+    background-color: #334155;
+    border-color: #007acc;
+}
+
+.job-bottom-card {
+    background-color: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 8px 12px;
+}
+
+.img-overlay-speed {
+    color: #ffffff;
+    font-size: 0.78em;
+    font-weight: bold;
+    text-shadow: 1px 1px 2px #000000;
 }

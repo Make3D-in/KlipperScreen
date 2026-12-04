@@ -14,7 +14,13 @@ class Panel(ScreenPanel):
 
     def __init__(self, screen, title, items=None):
         super().__init__(screen, title)
-        self.items = items
+        
+        FILTERED_OUT = {"bedlevel", "bedmesh", "zoffset", "input_shaper"}
+        if items is not None:
+            self.items = [item for item in items if list(item)[0] not in FILTERED_OUT]
+        else:
+            self.items = None
+            
         self.j2_data = self._printer.get_printer_status_data()
         self.create_menu_items()
         self.scroll = self._gtk.ScrolledWindow()
@@ -63,7 +69,7 @@ class Panel(ScreenPanel):
             ):
                 icon = "notification_important"
 
-            b = self._gtk.Button(icon, name, style or f"color{i % 4 + 1}", scale=scale)
+            b = self._gtk.Button(icon, name, style or "", scale=scale)
 
             if item['panel']:
                 b.connect("clicked", self.menu_item_clicked, item)

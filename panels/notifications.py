@@ -12,6 +12,14 @@ COLORS = {
     "error": "FireBrick",
 }
 
+# Readable on light backgrounds (themes whose name contains "light")
+COLORS_LIGHT = {
+    "time": "#6b7280",
+    "info": "#374151",
+    "warning": "#b45309",
+    "error": "#dc2626",
+}
+
 
 def remove_newlines(msg: str) -> str:
     return msg.replace('\n', ' ')
@@ -44,6 +52,8 @@ class Panel(ScreenPanel):
         self.refresh()
 
     def add_notification(self, log):
+        light = "light" in (self._config.get_main_config().get("theme", "") or "")
+        COLORS = COLORS_LIGHT if light else globals()["COLORS"]
         if log["level"] == 0:
             if "error" in log["message"].lower() or "cannot" in log["message"].lower():
                 color = COLORS["error"]

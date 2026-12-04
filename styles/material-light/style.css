@@ -315,3 +315,54 @@ textview .time {
     background-color: @color1;
     border-bottom-color: @color1;
 }
+/* Custom z-bolt layout overrides */
+.home-card {
+    background-color: #ffffff;
+    border: 1px solid #e4e7ec;
+    border-radius: 6px;
+    padding: 8px;
+    margin: 2px;
+}
+.home-card:active {
+    background-color: @active;
+}
+.card-title {
+    font-size: 1.10em;
+    font-weight: bold;
+    color: #475467;
+}
+.dpad-btn {
+    border-radius: 100px;
+    margin: 4px;
+    padding: 0;
+    min-width: 54px;
+    min-height: 54px;
+    background-color: #ffffff;
+    border: 1px solid #d0d5dd;
+    color: #101828;
+}
+.dpad-btn:active {
+    background-color: @active;
+    color: #ffffff;
+}
+.home-temp-val-btn {
+    background-color: transparent;
+    border: none;
+    padding: 4px 8px;
+    margin: 0;
+    min-height: 40px;
+}
+.home-temp-val-btn:active {
+    background-color: transparent;
+    color: #007acc;
+}
+frame.frame-item {
+    border: none;
+    border-radius: 8px;
+    background-color: #ffffff;
+    border: 1px solid #e4e7ec;
+    margin-bottom: 8px;
+}
+frame.frame-item > border {
+    border: none;
+}

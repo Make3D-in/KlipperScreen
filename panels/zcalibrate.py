@@ -79,12 +79,13 @@ class Panel(ScreenPanel):
             if isinstance(label, Gtk.Label):
                 label.set_ellipsize(Pango.EllipsizeMode.END)
 
+        self.m3d_scale = None if self._screen.vertical_mode else .75  # Make3D: fits above the tab bar
         self.buttons = {
-            'zpos': self._gtk.Button('z-farther', _("Raise Nozzle"), 'color4'),
-            'zneg': self._gtk.Button('z-closer', _("Lower Nozzle"), 'color1'),
-            'start': self._gtk.Button('resume', _("Start"), 'color3'),
-            'complete': self._gtk.Button('complete', _('Accept'), 'color3'),
-            'cancel': self._gtk.Button('cancel', _('Abort'), 'color2'),
+            'zpos': self._gtk.Button('z-farther', _("Raise Nozzle"), 'color4', scale=self.m3d_scale),
+            'zneg': self._gtk.Button('z-closer', _("Lower Nozzle"), 'color1', scale=self.m3d_scale),
+            'start': self._gtk.Button('resume', _("Start"), 'color3', scale=self.m3d_scale),
+            'complete': self._gtk.Button('complete', _('Accept'), 'color3', scale=self.m3d_scale),
+            'cancel': self._gtk.Button('cancel', _('Abort'), 'color2', scale=self.m3d_scale),
         }
 
         self.buttons['zpos'].connect("clicked", self.move, "+")

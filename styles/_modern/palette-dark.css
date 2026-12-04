@@ -1,0 +1,25 @@
+/* Modern Dark palette */
+@define-color bg #0e1014;
+@define-color surface #171a20;
+@define-color surface-2 #21252d;
+@define-color border #2a2f38;
+@define-color border-strong #3a404b;
+@define-color text #e7e9ee;
+@define-color text-muted #8c94a3;
+@define-color text-on-accent #ffffff;
+@define-color accent #3b82f6;
+@define-color accent-strong #60a5fa;
+@define-color success #22c55e;
+@define-color warning #f59e0b;
+@define-color error #ef4444;
+
+/* Legacy names consumed by base.css */
+@define-color color1 #fb923c;
+@define-color color2 #c084fc;
+@define-color color3 #2dd4bf;
+@define-color color4 #a3e635;
+@define-color active #1e2a44;
+@define-color echo #2563eb;
+@define-color text-inv #0e1014;
+@define-color lines #2a2f38;
+@define-color switch-scale-bg #3b82f6;

@@ -7,6 +7,7 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Pango
 from datetime import datetime
 from ks_includes.screen_panel import ScreenPanel
+from ks_includes import make3d_ui as m3d
 from ks_includes.KlippyGtk import find_widget
 from ks_includes.widgets.flowboxchild_extended import PrintListItem
 
@@ -74,7 +75,9 @@ class Panel(ScreenPanel):
 
         self.flowbox = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE,
                                    column_spacing=0, row_spacing=0)
-        list_mode = self._config.get_main_config().get("print_view", 'thumbs')
+        list_mode = self._config.get_main_config().get("print_view", 'list')
+        if list_mode == 'thumbs' and not self._config.get_main_config().getboolean("m3d_thumbs", False):
+            list_mode = 'list'  # Make3D layout: list with pictures unless m3d_thumbs is set
         logging.info(list_mode)
         self.list_mode = list_mode == 'list'
         if self.list_mode:
@@ -89,7 +92,16 @@ class Panel(ScreenPanel):
         self.scroll.add(self.flowbox)
 
         self.main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, vexpand=True)
+        m3d.cls(self.main, "m3d-files")
+        m3d.cls(self.headerbox, "m3d-filehead")
+        self.headerbox.set_spacing(m3d.S(self._screen, .3))
         self.main.add(self.headerbox)
+        
+        # Thin separator line beneath sorting headers
+        separator = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
+        separator.get_style_context().add_class("gcode-separator")
+        self.main.add(separator)
+        
         self.main.add(self.labels['path'])
         self.main.add(self.scroll)
         self.content.add(self.main)
@@ -107,6 +119,7 @@ class Panel(ScreenPanel):
             self.flowbox.set_min_children_per_line(columns)
             self.flowbox.set_max_children_per_line(columns)
         self._config.set("main", "print_view", 'list' if self.list_mode else 'thumbs')
+        self._config.set("main", "m3d_thumbs", str(not self.list_mode))
         self._config.save_user_config_options()
         self._refresh_files()
 
@@ -142,61 +155,42 @@ class Panel(ScreenPanel):
         fbchild.set_path(path)
         fbchild.set_name(basename.casefold())
         if self.list_mode:
-            label = Gtk.Label(label=basename, hexpand=True, vexpand=False)
-            format_label(label)
-            info = Gtk.Label(
-                hexpand=True, halign=Gtk.Align.START, xalign=0,
-                wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR,
-            )
-            info.get_style_context().add_class("print-info")
-            info.set_markup(self.get_info_str(item, path))
-            delete = Gtk.Button(hexpand=False, vexpand=False, can_focus=False, always_show_image=True)
-            delete.get_style_context().add_class("color1")
-            delete.set_image(self._gtk.Image("delete", self.list_button_size, self.list_button_size))
-            rename = Gtk.Button(hexpand=False, vexpand=False, can_focus=False, always_show_image=True)
-            rename.get_style_context().add_class("color2")
-            rename.set_image(self._gtk.Image("files", self.list_button_size, self.list_button_size))
-            itemname = Gtk.Label(hexpand=True, halign=Gtk.Align.START, ellipsize=Pango.EllipsizeMode.END)
-            itemname.get_style_context().add_class("print-filename")
-            itemname.set_markup(f"<big><b>{basename}</b></big>")
-            icon = Gtk.Button()
-            row = Gtk.Grid(hexpand=True, vexpand=False, valign=Gtk.Align.CENTER)
-            row.get_style_context().add_class("frame-item")
-            if self._screen.width >= 400:
-                row.attach(icon, 0, 0, 1, 2)
-            row.attach(itemname, 1, 0, 3, 1)
-            row.attach(info, 1, 1, 1, 1)
-            row.attach(rename, 2, 1, 1, 1)
-            row.attach(delete, 3, 1, 1, 1)
+            sc = self._screen
+            S = lambda k: m3d.S(sc, k)  # noqa: E731
+            row = Gtk.Button(can_focus=False, hexpand=True)
+            m3d.cls(row, "m3d-btn", "m3d-filerow")
+            inner = m3d.box(False, S(.7))
+            icon = Gtk.Button(can_focus=False)
+            m3d.cls(icon, "m3d-btn", "m3d-thumb")
+            icon.set_size_request(S(3.4), S(3.4))
+            inner.pack_start(icon, False, False, 0)
+            txt = m3d.box(True, S(.1))
+            txt.set_valign(Gtk.Align.CENTER)
+            txt.pack_start(m3d.label(basename, "m3d-fname", xalign=0, ellipsize=True), False, False, 0)
+            info = m3d.label("", "m3d-sub", xalign=0, ellipsize=True)
+            info.set_markup(self.get_info_line(item, path))
+            txt.pack_start(info, False, False, 0)
+            inner.pack_start(txt, True, True, 0)
+            rename = m3d.button(sc, "files", None, "ghost", icon_size=1.3)
+            delete = m3d.button(sc, "delete", None, "ghost", icon_size=1.3)
+            inner.pack_end(delete, False, False, 0)
+            inner.pack_end(rename, False, False, 0)
+            row.add(inner)
             if 'filename' in item:
+                row.connect("clicked", self.confirm_print, path)
                 icon.connect("clicked", self.confirm_print, path)
-                image_args = (path, icon, self.thumbsize / 2, True, "file")
+                image_args = (path, icon, S(3.1), True, "file")
                 delete.connect("clicked", self.confirm_delete_file, f"gcodes/{path}")
                 rename.connect("clicked", self.show_rename, f"gcodes/{path}")
-                action_icon = "printer" if self._printer.extrudercount > 0 else "load"
-                action = self._gtk.Button(action_icon, style="color3")
-                action.connect("clicked", self.confirm_print, path)
-                action.set_hexpand(False)
-                action.set_vexpand(False)
-                action.set_halign(Gtk.Align.END)
-                if self._screen.width >= 400:
-                    row.attach(action, 4, 0, 1, 2)
-                else:
-                    icon.get_style_context().add_class("color3")
-                    row.attach(icon, 4, 0, 1, 2)
             elif 'dirname' in item:
+                row.connect("clicked", self.change_dir, path)
                 icon.connect("clicked", self.change_dir, path)
-                image_args = (None, icon, self.thumbsize / 2, True, "folder")
+                image_args = (None, icon, S(2.4), True, "folder")
                 delete.connect("clicked", self.confirm_delete_directory, path)
                 rename.connect("clicked", self.show_rename, path)
-                action = self._gtk.Button("load", style="color3")
-                action.connect("clicked", self.change_dir, path)
-                action.set_hexpand(False)
-                action.set_vexpand(False)
-                action.set_halign(Gtk.Align.END)
-                row.attach(action, 4, 0, 1, 2)
             else:
                 return
+            row.set_margin_bottom(S(.35))
             fbchild.add(row)
         else:  # Thumbnail view
             icon = self._gtk.Button(label=basename)
@@ -370,6 +364,22 @@ class Panel(ScreenPanel):
             self._screen._ws.klippy.print_start(filename)
         elif response_id == Gtk.ResponseType.REJECT:
             self.confirm_delete_file(None, f"gcodes/{filename}")
+
+    def get_info_line(self, item, path):
+        """One short line under the file name: estimated time, size, date."""
+        parts = []
+        if 'filename' in item:
+            meta = self._screen.files.get_file_info(path) if self._screen.files.file_metadata_exists(path) else {}
+            est = meta.get("estimated_time") if isinstance(meta, dict) else None
+            if est:
+                h, m = int(est // 3600), int(est % 3600 // 60)
+                parts.append(f"{h}h {m}m" if h else f"{m}m")
+        if "size" in item and 'filename' in item:
+            parts.append(self.format_size(item["size"]))
+        if "modified" in item:
+            fmt = "%d %b %H:%M" if self.time_24 else "%d %b %I:%M %p"
+            parts.append(datetime.fromtimestamp(item["modified"]).strftime(fmt))
+        return " \u00b7 ".join(parts)
 
     def get_info_str(self, item, path):
         info = ""

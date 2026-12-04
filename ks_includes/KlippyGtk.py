@@ -132,6 +132,14 @@ class KlippyGtk:
     @staticmethod
     @lru_cache(maxsize=500)
     def _PixbufFromIcon(filename, themedir, width, height):
+        # Make3D replacements for a few theme icons (dark/light versions), checked first
+        styles = os.path.dirname(os.path.dirname(themedir))
+        tone = "light" if "light" in os.path.basename(os.path.dirname(themedir)) else "dark"
+        override = os.path.join(styles, "_make3d", "theme-icons", tone, f"{filename}.svg")
+        if os.path.exists(override):
+            pixbuf = KlippyGtk.PixbufFromFile(override, width, height)
+            if pixbuf is not None:
+                return pixbuf
         filename = os.path.join(themedir, filename)
         for ext in ["svg", "png"]:
             file = f"{filename}.{ext}"
@@ -225,16 +233,19 @@ class KlippyGtk:
             max_buttons = 4
             if len(buttons) > max_buttons:
                 buttons = buttons[:max_buttons]
-            if len(buttons) > 2:
-                dialog.get_action_area().set_layout(Gtk.ButtonBoxStyle.EXPAND)
-                button_hsize = -1
-            else:
-                button_hsize = int((self.width / 3))
+            # Make3D: buttons always share the full width, a bit shorter than stock
+            action = dialog.get_action_area()
+            action.set_layout(Gtk.ButtonBoxStyle.EXPAND)
+            action.set_spacing(round(self.font_size * .6))
+            action.set_margin_start(round(self.font_size * .8))
+            action.set_margin_end(round(self.font_size * .8))
+            action.set_margin_bottom(round(self.font_size * .8))
+            button_hsize = -1
             for button in buttons:
                 style = button['style'] if 'style' in button else 'dialog-default'
                 dialog.add_button(button['name'], button['response'])
                 button = dialog.get_widget_for_response(button['response'])
-                button.set_size_request(button_hsize, self.dialog_buttons_height)
+                button.set_size_request(button_hsize, round(self.font_size * 3.4))
                 button.get_style_context().add_class(style)
                 format_label(button, 2)
         else:
@@ -247,6 +258,10 @@ class KlippyGtk:
         dialog.connect("response", self.screen.screensaver.reset_timeout)
         dialog.connect("response", callback, *args)
         dialog.get_style_context().add_class("dialog")
+        dialog.get_style_context().add_class("m3d-dialog")  # Make3D look for every pop-up
+        if isinstance(content, Gtk.Label):
+            content.get_style_context().add_class("m3d-dialog-text")
+            content.set_justify(Gtk.Justification.CENTER)
 
         content_area = dialog.get_content_area()
         content_area.set_margin_start(10)

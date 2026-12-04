@@ -1,658 +1,416 @@
+# -*- coding: utf-8 -*-
+"""Temps: nozzle + bed with -/+ and keypad, PID calibration, and filament presets (add / delete)."""
 import logging
+import time
 
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk, GLib
-from contextlib import suppress
-from ks_includes.screen_panel import ScreenPanel
-from ks_includes.widgets.heatergraph import HeaterGraph
-from ks_includes.widgets.keypad import Keypad
-from ks_includes.KlippyGtk import find_widget
+from gi.repository import GLib, Gtk  # noqa: E402
+
+from ks_includes import make3d_ui as m3d  # noqa: E402
+from ks_includes.screen_panel import ScreenPanel  # noqa: E402
+
+STEP = 5
+
+
+def num(v):
+    return float(v) if isinstance(v, (int, float)) else 0.0
 
 
 class Panel(ScreenPanel):
-    graph_update = None
-    active_heater = None
+    def __init__(self, screen, title=None, **kwargs):
+        super().__init__(screen, title or _("Temperature"))
+        self.edit_presets = False
+        self.pid = getattr(screen, "m3d_pid", None)  # {"dev", "target", "start"} while PID runs
+        self.rows = {}
+        self.view = None
+        self.kp_value = ""
+        self.main = None
+        self.build_main()
+        self.tick = None
 
-    def __init__(self, screen, title, **kwargs):
-        title = title or _("Temperature")
-        super().__init__(screen, title)
-        self.left_panel = None
-        self.devices = {}
-        self.popover = Gtk.Popover(position=Gtk.PositionType.BOTTOM)
-        self.popover_buttons = {}
-        self.long_press = {}
-        self.popover_device = None
-        self.h = self.f = 0
-        self.tempdeltas = ["1", "5", "10", "25"]
-        self.tempdelta = self.tempdeltas[-2]
-        self.show_preheat = self._printer.state not in ("printing", "paused")
-        self.preheat_options = self._screen._config.get_preheat_options()
-        self.grid = Gtk.Grid(row_homogeneous=True, column_homogeneous=True)
-        self._gtk.reset_temp_color()
-        self.extra_selection = None
-        self.numpad_visible = False
+    # ---------------------------------------------------------------- devices
+    def heater_list(self):
+        out = []
+        tools = self._printer.get_tools()
+        for i, t in enumerate(tools):
+            out.append((t, "nozzle", _("Nozzle") if len(tools) == 1 else f"{_('Nozzle')} {i + 1}", 300))
+        if self._printer.config_section_exists("heater_bed"):
+            out.append(("heater_bed", "bed", _("Bed"), 120))
+        for h in self._printer.get_heaters():
+            if h.startswith("heater_generic"):
+                out.append((h, "heater", h.split(" ", 1)[-1].replace("_", " ").title(), 150))
+        return out
 
-        if self._screen.vertical_mode:
-            self.grid.attach(self.create_left_panel(), 0, 0, 1, 3)
-            self.grid.attach(self.create_right_panel(), 0, 3, 1, 2)
-        else:
-            self.grid.attach(self.create_left_panel(), 0, 0, 1, 1)
-            self.grid.attach(self.create_right_panel(), 1, 0, 1, 1)
+    def max_temp(self, dev, fallback):
+        try:
+            return float((self._printer.get_config_section(dev) or {}).get("max_temp", fallback))
+        except (TypeError, ValueError):
+            return fallback
 
-        self.content.add(self.grid)
+    # ---------------------------------------------------------------- main view
+    def show(self, widget):
+        for child in self.content.get_children():
+            self.content.remove(child)
+        self.content.add(widget)
+        self.content.show_all()
+        self.view = widget
 
-    def create_right_panel(self):
-        cooldown = self._gtk.Button(
-            "cool-down", _("Cooldown"), "color4", self.bts, Gtk.PositionType.LEFT, 1
-        )
-        adjust = self._gtk.Button(
-            "fine-tune", None, "color3", self.bts * 1.4, Gtk.PositionType.LEFT, 1
-        )
-        cooldown.connect("clicked", self.set_temperature, "cooldown")
-        adjust.connect("clicked", self.switch_preheat_adjust)
+    def build_main(self):
+        sc = self._screen
+        S = lambda k: m3d.S(sc, k)  # noqa: E731
+        root = m3d.box(True, S(.55), "m3d-temps")
+        root.set_hexpand(True)
+        root.set_vexpand(True)
+        self.rows = {}
+        for dev, icon, name, fallback in self.heater_list():
+            row = m3d.box(False, S(.7), "m3d-trow")
+            row.pack_start(m3d.image(sc, icon, S(2)), False, False, 0)
+            txt = m3d.box(True, 0)
+            txt.set_valign(Gtk.Align.CENTER)
+            namerow = m3d.box(False, S(.4))
+            namerow.pack_start(m3d.label(name, "m3d-nm", xalign=0), False, False, 0)
+            pidlbl = m3d.label("", "m3d-pidrun", xalign=0, ellipsize=True)
+            txt.set_size_request(1, -1)
+            namerow.pack_start(pidlbl, False, False, 0)
+            txt.pack_start(namerow, False, False, 0)
+            cur = m3d.label("--°", "m3d-cur", xalign=0)
+            txt.pack_start(cur, False, False, 0)
+            row.pack_start(txt, True, True, 0)
 
-        right = Gtk.Grid(row_homogeneous=True, column_homogeneous=True)
-        right.attach(cooldown, 0, 0, 2, 1)
-        right.attach(adjust, 2, 0, 1, 1)
-        if self.show_preheat:
-            right.attach(self.preheat(), 0, 1, 3, 2)
-        else:
-            right.attach(self.delta_adjust(), 0, 1, 3, 2)
-        return right
+            ctl = m3d.box(False, S(.5))
+            ctl.set_valign(Gtk.Align.CENTER)
+            pidbtn = m3d.button(sc, "fine-tune", "PID", "m3d-pidbtn", icon_size=1.25, vertical=True,
+                                color=m3d.pal(sc)["muted"], callback=self.ask_pid, args=(dev, name))
+            ctl.pack_start(pidbtn, False, False, 0)
+            minus = m3d.button(sc, "sub", None, "m3d-step", icon_size=1.2, callback=self.jog, args=(dev, -STEP))
+            target = m3d.button(sc, None, "--", "m3d-target", callback=self.open_keypad, args=(dev, name, fallback))
+            plus = m3d.button(sc, "add", None, "m3d-step", icon_size=1.2, callback=self.jog, args=(dev, STEP))
+            for b in (minus, plus):
+                b.set_size_request(S(2.5), S(2.5))
+                b.set_valign(Gtk.Align.CENTER)
+            ctl.pack_start(minus, False, False, 0)
+            ctl.pack_start(target, False, False, 0)
+            ctl.pack_start(plus, False, False, 0)
+            row.pack_end(ctl, False, False, 0)
+            row.set_size_request(-1, S(3.5))
+            root.pack_start(row, False, False, 0)
+            self.rows[dev] = {"cur": cur, "target": target, "pid": pidlbl, "pidbtn": pidbtn, "max": fallback}
 
-    def switch_preheat_adjust(self, widget):
-        self.show_preheat ^= True
-        if self._screen.vertical_mode:
-            row = self.grid.get_child_at(0, 3)
-            self.grid.remove(row)
-            self.grid.attach(self.create_right_panel(), 0, 3, 1, 2)
-        else:
-            self.grid.remove_column(1)
-            self.grid.attach(self.create_right_panel(), 1, 0, 1, 1)
-        self.grid.show_all()
+        # presets
+        head = m3d.box(False, S(.5))
+        head.pack_start(m3d.label(_("Filament presets"), "m3d-presets-title", xalign=0), True, True, 0)
+        edit = m3d.button(sc, None, _("Done") if self.edit_presets else _("Edit"), "ghost",
+                          callback=self.toggle_edit)
+        head.pack_end(edit, False, False, 0)
+        root.pack_start(head, False, False, 0)
 
-    def preheat(self):
-        self.labels["preheat_grid"] = Gtk.Grid(
-            row_homogeneous=True, column_homogeneous=True
-        )
+        presets = m3d.load_presets(sc)
+        grid = Gtk.Grid(row_spacing=S(.45), column_spacing=S(.45), column_homogeneous=True)
+        cols = 3 if sc.vertical_mode else 4
+        items = list(enumerate(presets))
         i = 0
-        for option in self.preheat_options:
-            if option != "cooldown":
-                self.labels[option] = self._gtk.Button(
-                    label=option, style=f"color{(i % 4) + 1}"
-                )
-                self.labels[option].connect("clicked", self.set_temperature, option)
-                self.labels["preheat_grid"].attach(
-                    self.labels[option], (i % 2), int(i / 2), 1, 1
-                )
-                i += 1
-        scroll = self._gtk.ScrolledWindow()
-        scroll.add(self.labels["preheat_grid"])
-        return scroll
+        for idx, p in items:
+            chip = Gtk.Overlay()
+            b = Gtk.Button(can_focus=False)
+            m3d.cls(b, "m3d-btn", "m3d-chip")
+            inner = m3d.box(True, 0)
+            inner.pack_start(m3d.label(p["name"], "m3d-chipname", ellipsize=True), False, False, 0)
+            inner.pack_start(m3d.label(f"{p['extruder']:.0f}° / {p['bed']:.0f}°", "m3d-chiptemps",
+                                       ellipsize=True), False, False, 0)
+            b.add(inner)
+            # tiny natural width: the grid sizes the chips, so the row never pushes past the screen
+            b.set_hexpand(True)
+            b.set_size_request(1, S(2.6))
+            b.connect("clicked", self.preset_clicked, idx)
+            chip.add(b)
+            if self.edit_presets:
+                d = m3d.button(sc, None, "−", "m3d-delbadge", callback=self.ask_delete, args=(idx,))
+                d.set_halign(Gtk.Align.END)
+                d.set_valign(Gtk.Align.START)
+                chip.add_overlay(d)
+            grid.attach(chip, i % cols, i // cols, 1, 1)
+            i += 1
+        add = m3d.button(sc, "add", _("Add"), "ghost", icon_size=1.1, callback=self.add_form)
+        add.set_size_request(1, S(2.6))
+        grid.attach(add, i % cols, i // cols, 1, 1)
+        i += 1
+        cool = m3d.button(sc, "cool-down", _("Cool down"), icon_size=1.1, callback=self.cool_down)
+        cool.set_size_request(1, S(2.6))
+        grid.attach(cool, i % cols, i // cols, 1, 1)
+        grid.set_hexpand(True)
+        root.pack_start(grid, False, False, 0)
 
-    def delta_adjust(self):
-        # Create buttons for increase and decrease
-        self.labels["increase"] = self._gtk.Button("increase", None, "color1")
-        self.labels["increase"].connect("clicked", self.change_target_temp_incremental, "+")
-        self.labels["decrease"] = self._gtk.Button("decrease", None, "color3")
-        self.labels["decrease"].connect("clicked", self.change_target_temp_incremental, "-")
+        self.main = root
+        self.show(root)
+        self.update()
 
-        # Create buttons for temperature deltas
-        for i in self.tempdeltas:
-            self.labels[f"deg{i}"] = self._gtk.Button(label=i)
-            self.labels[f"deg{i}"].connect("clicked", self.change_temp_delta, i)
-            ctx = self.labels[f"deg{i}"].get_style_context()
-            ctx.add_class("horizontal_togglebuttons")
-            if i == self.tempdelta:
-                ctx.add_class("horizontal_togglebuttons_active")
-
-        # Create grid for temperature deltas
-        tempgrid = Gtk.Grid()
-        for j, i in enumerate(self.tempdeltas):
-            tempgrid.attach(self.labels[f"deg{i}"], j, 0, 1, 1)
-
-        # Create grid for decrease button, increase button, temperature labels, and grid
-        deltagrid = Gtk.Grid(row_homogeneous=True, column_homogeneous=True)
-        if self._screen.vertical_mode:
-            deltagrid.attach(self.labels["decrease"], 0, 1, 1, 1)
-            deltagrid.attach(self.labels["increase"], 1, 1, 1, 1)
-            deltagrid.attach(tempgrid, 0, 2, 2, 1)
-        else:
-            deltagrid.attach(self.labels["decrease"], 0, 1, 1, 3)
-            deltagrid.attach(self.labels["increase"], 1, 1, 1, 3)
-            deltagrid.attach(Gtk.Label(_("Temperature") + " (°C)"), 0, 4, 2, 1)
-            deltagrid.attach(tempgrid, 0, 5, 2, 2)
-        return deltagrid
-
-    def change_temp_delta(self, widget, tempdelta):
-        logging.info(f"### tempdelta {tempdelta}")
-        self.labels[f"deg{self.tempdelta}"].get_style_context().remove_class(
-            "horizontal_togglebuttons_active"
-        )
-        self.labels[f"deg{tempdelta}"].get_style_context().add_class(
-            "horizontal_togglebuttons_active"
-        )
-        self.tempdelta = tempdelta
-
-    def change_target_temp_incremental(self, widget, direction):
-
-        if len(self.active_heaters) == 0:
-            self._screen.show_popup_message(_("Nothing selected"))
-        else:
-            for heater in self.active_heaters:
-                target = self._printer.get_stat(heater, "target")
-                name = heater.split()[1] if len(heater.split()) > 1 else heater
-                if direction == "+":
-                    target += int(self.tempdelta)
-                    max_temp = int(
-                        float(self._printer.get_config_section(heater)["max_temp"])
-                    )
-                    if target > max_temp:
-                        target = max_temp
-                        self._screen.show_popup_message(
-                            _("Can't set above the maximum:") + f" {target}"
-                        )
-
-                else:
-                    target -= int(self.tempdelta)
-                    target = max(target, 0)
-                if heater.startswith("extruder"):
-                    self._screen._ws.klippy.set_tool_temp(
-                        self._printer.get_tool_number(heater), target
-                    )
-                elif heater.startswith("heater_bed"):
-                    self._screen._ws.klippy.set_bed_temp(target)
-                elif heater.startswith("heater_generic "):
-                    self._screen._ws.klippy.set_heater_temp(name, target)
-                elif heater.startswith("temperature_fan "):
-                    self._screen._ws.klippy.set_temp_fan_temp(name, target)
-                else:
-                    logging.info(f"Unknown heater: {heater}")
-                    self._screen.show_popup_message(_("Unknown Heater") + " " + heater)
-                self._printer.set_stat(heater, {"target": target})
-                logging.info(f"Setting {heater} to {target}")
-
-    def update_graph_visibility(self, force_hide=False):
-        count = 0
-        for device in self.devices:
-            visible = self._config.get_config().getboolean(
-                f"graph {self._screen.connected_printer}", device, fallback=True
-            )
-            self.devices[device]["visible"] = visible
-            self.labels["da"].set_showing(device, visible)
-            if visible:
-                count += 1
-                self.devices[device]["name_button"].get_style_context().add_class(
-                    "graph_label"
-                )
+    def update(self):
+        for dev, r in self.rows.items():
+            r["cur"].set_text(f"{num(self._printer.get_stat(dev, 'temperature')):.0f}°")
+            tgt = num(self._printer.get_stat(dev, "target"))
+            m3d.set_button_text(r["target"], f"{tgt:.0f}°" if tgt else _("Off"))
+            running = self.pid is not None and self.pid["dev"] == dev
+            if running:
+                secs = int(time.time() - self.pid["start"])
+                r["pid"].set_text(f"{_('Calibrating PID')}… {secs // 60}:{secs % 60:02d}")
             else:
-                self.devices[device]["name_button"].get_style_context().remove_class(
-                    "graph_label"
-                )
-        if count > 0 and not force_hide:
-            if self.labels["da"] not in self.left_panel:
-                self.left_panel.add(self.labels["da"])
-            self.labels["da"].queue_draw()
-            self.labels["da"].show()
-            if self.graph_update is None:
-                # This has a high impact on load
-                self.graph_update = GLib.timeout_add_seconds(5, self.update_graph)
-        elif self.labels["da"] in self.left_panel:
-            self.left_panel.remove(self.labels["da"])
-            if self.graph_update is not None:
-                GLib.source_remove(self.graph_update)
-                self.graph_update = None
+                r["pid"].set_text("")
+            r["pidbtn"].set_sensitive(self.pid is None and self._printer.state not in ("printing", "paused"))
+
+    # ---------------------------------------------------------------- target temp
+    def set_target(self, dev, value):
+        value = max(0.0, min(self.max_temp(dev, self.rows.get(dev, {}).get("max", 300)), float(value)))
+        if dev in self._printer.get_tools():
+            self._screen._ws.klippy.set_tool_temp(self._printer.get_tool_number(dev), value)
+        elif dev == "heater_bed":
+            self._screen._ws.klippy.set_bed_temp(value)
+        else:
+            self._screen._ws.klippy.set_heater_temp(dev.split(" ", 1)[-1], value)
+        self._printer.set_stat(dev, {"target": value})
+        self.update()
+
+    def jog(self, widget, dev, delta):
+        self.set_target(dev, num(self._printer.get_stat(dev, "target")) + delta)
+
+    def cool_down(self, widget):
+        for dev, *_rest in self.heater_list():
+            self.set_target(dev, 0)
+
+    def preset_clicked(self, widget, idx):
+        if self.edit_presets:
+            return
+        presets = m3d.load_presets(self._screen)
+        if 0 <= idx < len(presets):
+            m3d.apply_preset(self._screen, presets[idx])
+            self._screen.show_popup_message(f"{_('Preheating')} {presets[idx]['name']}", 1)
+
+    # ---------------------------------------------------------------- keypad (no scrolling)
+    def open_keypad(self, widget, dev, name, fallback):
+        sc = self._screen
+        S = lambda k: m3d.S(sc, k)  # noqa: E731
+        self.kp_value = ""
+        self.kp_dev = dev
+        portrait = sc.vertical_mode
+        root = m3d.box(portrait, S(.8), "m3d-kp")
+        root.set_vexpand(True)
+        left = m3d.box(True, S(.5))
+        left.set_valign(Gtk.Align.CENTER)
+        left.set_hexpand(True)
+        left.pack_start(m3d.label(f"{name} {_('target')}", "m3d-kp-title", xalign=0), False, False, 0)
+        self.kp_display = m3d.label("", "m3d-kp-display", xalign=0)
+        left.pack_start(self.kp_display, False, False, 0)
+        cur = num(self._printer.get_stat(dev, "temperature"))
+        left.pack_start(m3d.label(f"{_('Now')} {cur:.0f}° · max {self.max_temp(dev, fallback):.0f}°",
+                                  "m3d-muted", xalign=0), False, False, 0)
+        acts = m3d.box(False, S(.4), homogeneous=True)
+        acts.pack_start(m3d.button(sc, None, _("Cancel"), callback=lambda w: self.show(self.main)), True, True, 0)
+        acts.pack_start(m3d.button(sc, None, _("Set"), "primary", callback=self.kp_set), True, True, 0)
+        for b in acts.get_children():
+            b.set_size_request(-1, S(2.8))
+        left.pack_start(acts, False, False, 0)
+        keys = Gtk.Grid(row_spacing=S(.35), column_spacing=S(.35), row_homogeneous=True, column_homogeneous=True)
+        keys.set_hexpand(True)
+        keys.set_vexpand(True)
+        for i, k in enumerate(["1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", "⌫"]):
+            b = m3d.button(sc, None, k, "m3d-key", callback=self.kp_key, args=(k,))
+            keys.attach(b, i % 3, i // 3, 1, 1)
+        root.pack_start(left, True, True, 0)
+        root.pack_start(keys, True, True, 0)
+        self.kp_refresh()
+        self.show(root)
+
+    def kp_key(self, widget, k):
+        if k == "C":
+            self.kp_value = ""
+        elif k == "⌫":
+            self.kp_value = self.kp_value[:-1]
+        elif len(self.kp_value) < 3:
+            self.kp_value = (self.kp_value + k).lstrip("0") or "0"
+        self.kp_refresh()
+
+    def kp_refresh(self):
+        self.kp_display.set_text(f"{self.kp_value or '0'}°")
+
+    def kp_set(self, widget):
+        self.set_target(self.kp_dev, float(self.kp_value or 0))
+        self.show(self.main)
+
+    # ---------------------------------------------------------------- PID
+    def ask_pid(self, widget, dev, name):
+        sc = self._screen
+        S = lambda k: m3d.S(sc, k)  # noqa: E731
+        tgt = num(self._printer.get_stat(dev, "target"))
+        self.pid_target = tgt if tgt > 0 else (60.0 if dev == "heater_bed" else 215.0)
+        body = m3d.box(True, S(.6))
+        row = m3d.box(False, S(.5))
+        row.pack_start(m3d.label(_("Target"), xalign=0), True, True, 0)
+        val = m3d.label(f"{self.pid_target:.0f}°", "m3d-v")
+        val.set_size_request(S(4), -1)
+
+        def step(w, d):
+            self.pid_target = max(40, min(self.max_temp(dev, 300), self.pid_target + d))
+            val.set_text(f"{self.pid_target:.0f}°")
+        row.pack_end(m3d.button(sc, "add", None, "m3d-step", icon_size=1.2, callback=step, args=(5,)), False, False, 0)
+        row.pack_end(val, False, False, 0)
+        row.pack_end(m3d.button(sc, "sub", None, "m3d-step", icon_size=1.2, callback=step, args=(-5,)), False, False, 0)
+        body.pack_start(row, False, False, 0)
+        mins = "10" if dev == "heater_bed" else "5"
+        for t in (_("Use the temperature you normally print at."),
+                  _("Takes about %s minutes. Don't print meanwhile.") % mins,
+                  _("When it finishes you can save the result to printer.cfg.")):
+            body.pack_start(m3d.label("• " + t, "m3d-muted", xalign=0), False, False, 0)
+        buttons = [{"name": _("Start"), "response": Gtk.ResponseType.OK, "style": "dialog-primary"},
+                   {"name": _("Cancel"), "response": Gtk.ResponseType.CANCEL}]
+        m3d.sheet(sc, f"{_('Calibrate')} {name} PID", body, buttons, self.start_pid, dev)
+
+    def start_pid(self, dialog, response_id, dev):
+        self._gtk.remove_dialog(dialog)
+        if response_id != Gtk.ResponseType.OK:
+            return
+        heater = dev.split(" ", 1)[-1]
+        self.pid = {"dev": dev, "target": self.pid_target, "start": time.time()}
+        self._screen.m3d_pid = self.pid
+        self._screen._ws.klippy.gcode_script(f"PID_CALIBRATE HEATER={heater} TARGET={self.pid_target:.0f}")
+        self.update()
+
+    def pid_finished(self, ok, text=""):
+        self.pid = None
+        self._screen.m3d_pid = None
+        self.update()
+        if not ok:
+            self._screen.show_popup_message(text or _("PID calibration stopped"), 2)
+            return
+        buttons = [{"name": _("Save"), "response": Gtk.ResponseType.OK, "style": "dialog-primary"},
+                   {"name": _("Later"), "response": Gtk.ResponseType.CANCEL}]
+        m3d.sheet(self._screen, _("PID calibration done"),
+                  _("Save the new values to printer.cfg now? Klipper restarts."), buttons, self.save_pid)
+
+    def save_pid(self, dialog, response_id):
+        self._gtk.remove_dialog(dialog)
+        if response_id == Gtk.ResponseType.OK:
+            self._screen._ws.klippy.gcode_script("SAVE_CONFIG")
+
+    # ---------------------------------------------------------------- presets
+    def toggle_edit(self, widget):
+        self.edit_presets = not self.edit_presets
+        self.build_main()
+
+    def ask_delete(self, widget, idx):
+        presets = m3d.load_presets(self._screen)
+        if not 0 <= idx < len(presets):
+            return
+        buttons = [{"name": _("Delete"), "response": Gtk.ResponseType.OK, "style": "dialog-error"},
+                   {"name": _("Cancel"), "response": Gtk.ResponseType.CANCEL}]
+        m3d.sheet(self._screen, f"{_('Delete')} {presets[idx]['name']}?", None, buttons, self.do_delete, idx)
+
+    def do_delete(self, dialog, response_id, idx):
+        self._gtk.remove_dialog(dialog)
+        if response_id != Gtk.ResponseType.OK:
+            return
+        presets = m3d.load_presets(self._screen)
+        if 0 <= idx < len(presets):
+            presets.pop(idx)
+            m3d.save_presets(self._screen, presets)
+        self.build_main()
+
+    def add_form(self, widget):
+        sc = self._screen
+        S = lambda k: m3d.S(sc, k)  # noqa: E731
+        self.new = {"extruder": 215.0, "bed": 60.0}
+        root = m3d.box(True, S(.55), "m3d-temps", "m3d-sheet")
+        root.set_vexpand(True)
+        root.pack_start(m3d.label(_("New filament preset"), "m3d-sheet-title", xalign=0), False, False, 0)
+        self.new_name = Gtk.Entry()
+        self.new_name.set_placeholder_text(_("Name, e.g. TPU"))
+        self.new_name.set_max_length(12)
+        self.new_name.connect("button-press-event", self.form_keyboard)
+        self.form_root = root
+        root.pack_start(self.new_name, False, False, 0)
+        # these rows hide while the keyboard is open, so the form never runs off the bottom
+        self.form_rows = m3d.box(True, S(.55))
+        root.pack_start(self.form_rows, False, False, 0)
+        vals = {}
+        for key, name, mx in (("extruder", _("Nozzle"), 300), ("bed", _("Bed"), 120)):
+            row = m3d.box(False, S(.5), "m3d-trow")
+            row.pack_start(m3d.label(name, "m3d-nm", xalign=0), True, True, 0)
+            vals[key] = m3d.label(f"{self.new[key]:.0f}°", "m3d-v")
+            vals[key].set_size_request(S(4), -1)
+
+            def step(w, k, d, m):
+                self.new[k] = max(0, min(m, self.new[k] + d))
+                vals[k].set_text(f"{self.new[k]:.0f}°")
+            row.pack_end(m3d.button(sc, "add", None, "m3d-step", icon_size=1.2, callback=step, args=(key, 5, mx)),
+                         False, False, 0)
+            row.pack_end(vals[key], False, False, 0)
+            row.pack_end(m3d.button(sc, "sub", None, "m3d-step", icon_size=1.2, callback=step, args=(key, -5, mx)),
+                         False, False, 0)
+            self.form_rows.pack_start(row, False, False, 0)
+        acts = m3d.box(False, S(.4), homogeneous=True)
+        acts.pack_start(m3d.button(sc, None, _("Cancel"), callback=self.close_form), True, True, 0)
+        acts.pack_start(m3d.button(sc, None, _("Save"), "primary", callback=self.save_new), True, True, 0)
+        for b in acts.get_children():
+            b.set_size_request(-1, S(2.7))
+        self.form_acts = acts
+        root.pack_start(acts, False, False, 0)
+        self.show(root)
+
+    def form_keyboard(self, entry, event):
+        if self._screen.keyboard is not None:
+            return
+        self._screen.show_keyboard(entry, box=self.form_root, close_cb=self.form_keyboard_closed)
+        # show_keyboard calls show_all on the form, so hide the rows afterwards
+        self.form_rows.hide()
+        self.form_acts.hide()
+
+    def form_keyboard_closed(self, *args, **kwargs):
+        self._screen.remove_keyboard(box=self.form_root)
+        self.form_rows.show_all()
+        self.form_acts.show_all()
+
+    def close_form(self, widget=None):
+        if self._screen.keyboard is not None and getattr(self, "form_root", None) is not None:
+            self._screen.remove_keyboard(box=self.form_root)
+        self.build_main()
+
+    def save_new(self, widget):
+        name = self.new_name.get_text().strip().upper()
+        if not name:
+            self._screen.show_popup_message(_("Give the preset a name"), 1)
+            return
+        presets = [p for p in m3d.load_presets(self._screen) if p["name"] != name]
+        presets.append({"name": name, "extruder": self.new["extruder"], "bed": self.new["bed"]})
+        m3d.save_presets(self._screen, presets)
+        self.close_form()
+
+    # ---------------------------------------------------------------- updates
+    def process_update(self, action, data):
+        if action == "notify_status_update":
+            if self.view is self.main:
+                self.update()
+        elif action == "notify_gcode_response" and self.pid is not None and isinstance(data, str):
+            low = data.lower()
+            if "pid parameters" in low:
+                self.pid_finished(True)
+            elif data.startswith("!!") and ("pid" in low or "heater" in low or "calibrat" in low):
+                self.pid_finished(False, data.lstrip("!! "))
 
     def activate(self):
-        if not self._printer.tempstore:
-            self._screen.init_tempstore()
-        self.update_graph_visibility()
-        self.set_selection()
+        self.pid = getattr(self._screen, "m3d_pid", None)
+        if self.tick is None:
+            self.tick = GLib.timeout_add_seconds(1, self._tick)
+        if self.view is not self.main:
+            self.show(self.main)
+        self.update()
 
-    def set_extra(self, extra=None, **kwargs):
-        self.extra_selection = extra
-
-    def set_selection(self):
-        selection = []
-        if self.extra_selection:
-            selection.append(self.extra_selection)
-        elif self._printer.state not in ("printing", "paused"):
-            selection.extend(self._printer.get_temp_devices())
-        elif 'toolhead' in self._printer.data and 'extruder' in self._printer.data['toolhead']:
-            current_extruder = self._printer.data['toolhead']['extruder']
-            selection.append(current_extruder)
-
-        for heater in self.active_heaters:
-            if heater not in selection:
-                self.select_heater(None, heater)
-        for heater in selection:
-            if heater.startswith("temperature_sensor "):
-                continue
-            name = heater.split()[1] if len(heater.split()) > 1 else heater
-            if heater not in self.active_heaters:
-                self.select_heater(None, heater)
-        self.extra_selection = None
+    def _tick(self):
+        if self.pid is not None and self.view is self.main:
+            self.update()
+        return True
 
     def deactivate(self):
-        if self.graph_update is not None:
-            GLib.source_remove(self.graph_update)
-            self.graph_update = None
-        if self.active_heater is not None:
-            self.hide_numpad()
-
-    def select_heater(self, widget, device):
-        if (
-            self.active_heater is None
-            and device in self.devices
-            and self._printer.device_has_target(device)
-        ):
-            if device in self.active_heaters:
-                self.active_heaters.pop(self.active_heaters.index(device))
-                self.devices[device]["name_button"].get_style_context().remove_class(
-                    "button_active"
-                )
-                logging.info(f"Deselecting {device}")
-                return
-            self.active_heaters.append(device)
-            self.devices[device]["name_button"].get_style_context().add_class(
-                "button_active"
-            )
-            logging.info(f"Selecting {device}")
-        return
-
-    def set_temperature(self, widget, setting):
-        if len(self.active_heaters) == 0:
-            self._screen.show_popup_message(_("Nothing selected"))
-        else:
-            for heater in self.active_heaters:
-                target = None
-                max_temp = float(self._printer.get_config_section(heater)["max_temp"])
-                name = heater.split()[1] if len(heater.split()) > 1 else heater
-                with suppress(KeyError):
-                    for i in self.preheat_options[setting]:
-                        logging.info(f"{self.preheat_options[setting]}")
-                        if i == name:
-                            # Assign the specific target if available
-                            target = self.preheat_options[setting][name]
-                            logging.info(f"name match {name}")
-                        elif i == heater:
-                            target = self.preheat_options[setting][heater]
-                            logging.info(f"heater match {heater}")
-                if (
-                    target is None
-                    and setting == "cooldown"
-                    and not heater.startswith("temperature_fan ")
-                ):
-                    target = 0
-                if heater.startswith("extruder"):
-                    if self.validate(heater, target, max_temp):
-                        self._screen._ws.klippy.set_tool_temp(
-                            self._printer.get_tool_number(heater), target
-                        )
-                elif heater.startswith("heater_bed"):
-                    if target is None:
-                        with suppress(KeyError):
-                            target = self.preheat_options[setting]["bed"]
-                    if self.validate(heater, target, max_temp):
-                        self._screen._ws.klippy.set_bed_temp(target)
-                elif heater.startswith("heater_generic "):
-                    if target is None:
-                        with suppress(KeyError):
-                            target = self.preheat_options[setting]["heater_generic"]
-                    if self.validate(heater, target, max_temp):
-                        self._screen._ws.klippy.set_heater_temp(name, target)
-                elif heater.startswith("temperature_fan "):
-                    if target is None:
-                        with suppress(KeyError):
-                            target = self.preheat_options[setting]["temperature_fan"]
-                    if self.validate(heater, target, max_temp):
-                        self._screen._ws.klippy.set_temp_fan_temp(name, target)
-            # This small delay is needed to properly update the target if the user configured something above
-            # and then changed the target again using preheat gcode
-            GLib.timeout_add(250, self.preheat_gcode, widget, setting)
-
-    def validate(self, heater, target=None, max_temp=None):
-        if target is not None and max_temp is not None:
-            if 0 <= target <= max_temp:
-                return True
-            elif target > max_temp:
-                self._screen.show_popup_message(
-                    _("Can't set above the maximum:") + f" {max_temp}"
-                )
-                return False
-        logging.debug(f"Invalid {heater} Target:{target}/{max_temp}")
-        return False
-
-    def preheat_gcode(self, widget, setting):
-        with suppress(KeyError):
-            script = {"script": self.preheat_options[setting]["gcode"]}
-            self._screen._send_action(widget, "printer.gcode.script", script)
-        return False
-
-    def add_device(self, device):
-
-        logging.info(f"Adding device: {device}")
-
-        temperature = self._printer.get_stat(device, "temperature")
-        if temperature is None:
-            return False
-
-        devname = device.split()[1] if len(device.split()) > 1 else device
-        # Support for hiding devices by name
-        if devname.startswith("_"):
-            return False
-
-        if device.startswith("extruder"):
-            if self._printer.extrudercount > 1:
-                image = f"extruder-{device[8:]}" if device[8:] else "extruder-0"
-            else:
-                image = "extruder"
-            class_name = f"graph_label_{device}"
-            dev_type = "extruder"
-        elif device == "heater_bed":
-            image = "bed"
-            devname = "Heater Bed"
-            class_name = "graph_label_heater_bed"
-            dev_type = "bed"
-        elif device.startswith("heater_generic"):
-            self.h += 1
-            image = "heater"
-            class_name = f"graph_label_sensor_{self.h}"
-            dev_type = "sensor"
-        elif device.startswith("temperature_fan"):
-            self.f += 1
-            image = "fan"
-            class_name = f"graph_label_fan_{self.f}"
-            dev_type = "fan"
-        elif self._config.get_main_config().getboolean("only_heaters", False):
-            return False
-        else:
-            self.h += 1
-            image = "heat-up"
-            class_name = f"graph_label_sensor_{self.h}"
-            dev_type = "sensor"
-
-        rgb = self._gtk.get_temp_color(dev_type)
-
-        name = self._gtk.Button(
-            image, self.prettify(devname), None, self.bts, Gtk.PositionType.LEFT, 1
-        )
-        name.set_alignment(0, 0.5)
-        name.get_style_context().add_class(class_name)
-        visible = self._config.get_config().getboolean(
-            f"graph {self._screen.connected_printer}", device, fallback=True
-        )
-        if visible:
-            name.get_style_context().add_class("graph_label")
-
-        self.labels["da"].add_object(device, "temperatures", rgb, False, False)
-        temp = self._gtk.Button(label="", lines=1)
-        find_widget(temp, Gtk.Label).set_ellipsize(False)
-
-        if self._printer.device_has_target(device):
-            temp.connect("clicked", self.show_numpad, device)
-            self.labels["da"].add_object(device, "targets", rgb, False, True)
-            name.connect("button-press-event", self.name_pressed, device)
-            self.long_press[device] = Gtk.GestureLongPress.new(name)
-            self.long_press[device].connect(
-                "pressed", self.name_long_press, name, device
-            )
-            self.long_press[device].connect(
-                "cancelled", self.name_long_press_cancelled, name, device
-            )
-        else:
-            name.connect("clicked", self.toggle_visibility, device)
-        if self._show_heater_power and self._printer.device_has_power(device):
-            self.labels["da"].add_object(device, "powers", rgb, True, False)
-        self.labels["da"].set_showing(device, visible)
-
-        self.devices[device] = {
-            "class": class_name,
-            "name_button": name,
-            "temp": temp,
-            "visible": visible,
-        }
-
-        devices = sorted(self.devices)
-        pos = devices.index(device) + 1
-
-        self.labels["devices"].insert_row(pos)
-        self.labels["devices"].attach(name, 0, pos, 1, 1)
-        self.labels["devices"].attach(temp, 1, pos, 1, 1)
-        self.labels["devices"].show_all()
-        return True
-
-    def name_pressed(self, widget, event, device):
-        self.popover_device = device
-        if event.button == 3:
-            self.popover_popup(widget, device)
-
-    def name_long_press_cancelled(self, gesture_long_press, widget, device):
-        if self.active_heater:
-            self.show_numpad(widget, device)
-        else:
-            self.select_heater(widget, device)
-
-    def name_long_press(self, gesture_long_press, x, y, widget, device):
-        self.popover_device = device
-        self.popover_popup(widget, device)
-
-    def toggle_visibility(self, widget, device=None):
-        if device is None:
-            device = self.popover_device
-        self.devices[device]["visible"] ^= True
-        logging.info(f"Graph show {self.devices[device]['visible']}: {device}")
-
-        section = f"graph {self._screen.connected_printer}"
-        if section not in self._config.get_config().sections():
-            self._config.get_config().add_section(section)
-        self._config.set(section, f"{device}", f"{self.devices[device]['visible']}")
-        self._config.save_user_config_options()
-
-        self.update_graph_visibility()
-        if self._printer.device_has_target(device):
-            self.popover_populate_menu()
-            self.popover.show_all()
-
-    def change_target_temp(self, temp):
-        name = (
-            self.active_heater.split()[1]
-            if len(self.active_heater.split()) > 1
-            else self.active_heater
-        )
-        temp = self.verify_max_temp(temp)
-        if temp is False:
-            return
-
-        if self.active_heater.startswith("extruder"):
-            self._screen._ws.klippy.set_tool_temp(
-                self._printer.get_tool_number(self.active_heater), temp
-            )
-        elif self.active_heater == "heater_bed":
-            self._screen._ws.klippy.set_bed_temp(temp)
-        elif self.active_heater.startswith("heater_generic "):
-            self._screen._ws.klippy.set_heater_temp(name, temp)
-        elif self.active_heater.startswith("temperature_fan "):
-            self._screen._ws.klippy.set_temp_fan_temp(name, temp)
-        else:
-            logging.info(f"Unknown heater: {self.active_heater}")
-            self._screen.show_popup_message(
-                _("Unknown Heater") + " " + self.active_heater
-            )
-        self._printer.set_stat(name, {"target": temp})
-        if self.numpad_visible:
-            self.hide_numpad()
-
-    def verify_max_temp(self, temp):
-        temp = int(temp)
-        max_temp = int(
-            float(self._printer.get_config_section(self.active_heater)["max_temp"])
-        )
-        logging.debug(f"{temp}/{max_temp}")
-        if temp > max_temp:
-            self._screen.show_popup_message(
-                _("Can't set above the maximum:") + f" {max_temp}"
-            )
-            return False
-        return max(temp, 0)
-
-    def pid_calibrate(self, temp):
-        heater = self.active_heater.split(' ', maxsplit=1)[-1]
-        if self.verify_max_temp(temp):
-            script = {
-                "script": f"PID_CALIBRATE HEATER={heater} TARGET={temp}"
-            }
-            self._screen._confirm_send_action(
-                None,
-                _("Initiate a PID calibration for:")
-                + f" {heater} @ {temp} ºC"
-                + "\n\n"
-                + _("It may take more than 5 minutes depending on the heater power."),
-                "printer.gcode.script",
-                script,
-            )
-
-    def create_left_panel(self):
-
-        self.labels["devices"] = Gtk.Grid(vexpand=False)
-        self.labels["devices"].get_style_context().add_class("heater-grid")
-
-        name = Gtk.Label()
-        temp = Gtk.Label(_("Temp (°C)"))
-
-        self.labels["devices"].attach(name, 0, 0, 1, 1)
-        self.labels["devices"].attach(temp, 1, 0, 1, 1)
-
-        self.labels["da"] = HeaterGraph(
-            self._screen, self._printer, self._gtk.font_size
-        )
-
-        scroll = self._gtk.ScrolledWindow(steppers=False)
-        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scroll.get_style_context().add_class("heater-list")
-        scroll.add(self.labels["devices"])
-
-        self.left_panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        self.left_panel.add(scroll)
-
-        self.popover_buttons = {
-            "set_temp": self._gtk.Button(label=_("Set Temp")),
-            "graph_show": self._gtk.Button(label=_("Show")),
-        }
-        self.popover_buttons["set_temp"].connect("clicked", self.show_numpad)
-        self.popover_buttons["set_temp"].set_no_show_all(True)
-        self.popover_buttons["graph_show"].connect("clicked", self.toggle_visibility)
-
-        pobox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        pobox.pack_start(self.popover_buttons["graph_show"], True, True, 5)
-        pobox.pack_start(self.popover_buttons["set_temp"], True, True, 5)
-        self.popover.add(pobox)
-        self.popover.connect("closed", self.popover_closed)
-
-        for d in self._printer.get_temp_devices():
-            self.add_device(d)
-
-        return self.left_panel
-
-    def hide_numpad(self, widget=None):
-        self.devices[self.active_heater][
-            "name_button"
-        ].get_style_context().remove_class("button_active")
-        self.active_heater = None
-
-        for d in self.active_heaters:
-            self.devices[d]["name_button"].get_style_context().add_class(
-                "button_active"
-            )
-
-        if self._screen.vertical_mode:
-            if not self._gtk.ultra_tall:
-                self.update_graph_visibility(force_hide=False)
-            top = self.grid.get_child_at(0, 0)
-            bottom = self.grid.get_child_at(0, 2)
-            self.grid.remove(top)
-            self.grid.remove(bottom)
-            self.grid.attach(top, 0, 0, 1, 3)
-            self.grid.attach(self.create_right_panel(), 0, 3, 1, 2)
-        else:
-            self.grid.remove_column(1)
-            self.grid.attach(self.create_right_panel(), 1, 0, 1, 1)
-        self.grid.show_all()
-        self.numpad_visible = False
-
-    def popover_closed(self, widget):
-        self.popover_device = None
-
-    def popover_popup(self, widget, device):
-        self.popover_device = device
-        self.popover.set_relative_to(widget)
-        self.popover_populate_menu()
-        self.popover.show_all()
-
-    def popover_populate_menu(self):
-        if self.labels["da"].is_showing(self.popover_device):
-            self.popover_buttons["graph_show"].set_label(_("Hide"))
-        else:
-            self.popover_buttons["graph_show"].set_label(_("Show"))
-        if self._printer.device_has_target(self.popover_device):
-            self.popover_buttons["set_temp"].show()
-        else:
-            self.popover_buttons["set_temp"].hide()
-
-    def process_update(self, action, data):
-        if action != "notify_status_update":
-            return
-        for x in self._printer.get_temp_devices():
-            if x in data:
-                self.update_temp(
-                    x,
-                    self._printer.get_stat(x, "temperature"),
-                    self._printer.get_stat(x, "target"),
-                    self._printer.get_stat(x, "power"),
-                )
-
-    def show_numpad(self, widget, device=None):
-        for d in self.active_heaters:
-            self.devices[d]["name_button"].get_style_context().remove_class(
-                "button_active"
-            )
-        self.active_heater = self.popover_device if device is None else device
-        self.devices[self.active_heater]["name_button"].get_style_context().add_class(
-            "button_active"
-        )
-
-        if "keypad" not in self.labels:
-            self.labels["keypad"] = Keypad(
-                self._screen,
-                self.change_target_temp,
-                self.pid_calibrate,
-                self.hide_numpad,
-            )
-        can_pid = (
-            self._printer.state not in ("printing", "paused")
-            and self._screen.printer.config[self.active_heater]["control"] == "pid"
-        )
-        self.labels["keypad"].show_pid(can_pid)
-        self.labels["keypad"].clear()
-
-        if self._screen.vertical_mode:
-            if not self._gtk.ultra_tall:
-                self.update_graph_visibility(force_hide=True)
-            top = self.grid.get_child_at(0, 0)
-            bottom = self.grid.get_child_at(0, 3)
-            self.grid.remove(top)
-            self.grid.remove(bottom)
-            self.grid.attach(top, 0, 0, 1, 2)
-            self.grid.attach(self.labels["keypad"], 0, 2, 1, 2)
-        else:
-            self.grid.remove_column(1)
-            self.grid.attach(self.labels["keypad"], 1, 0, 1, 1)
-        self.grid.show_all()
-        self.numpad_visible = True
-        self.popover.popdown()
-
-    def update_graph(self):
-        self.labels["da"].queue_draw()
-        return True
+        if self.tick is not None:
+            GLib.source_remove(self.tick)
+            self.tick = None
+        self._screen.remove_keyboard()

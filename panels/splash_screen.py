@@ -12,16 +12,30 @@ class Panel(ScreenPanel):
 
     def __init__(self, screen, title):
         super().__init__(screen, title)
-        image = self._gtk.Image(
-            "klipper", self._gtk.content_width * 0.2, self._gtk.content_height * 0.5
-        )
+        
+        # Calculate image size safely with fallbacks (max 140px square)
+        sh = self._screen.height if getattr(self._screen, 'height', 0) > 0 else 480
+        img_size = max(80, min(140, int(sh * 0.40)))
+        
+        # Try loading logo image with fallbacks to prevent missing/corrupt image crashes
+        image = self._gtk.Image("make3d", img_size, img_size)
+        if image.get_pixbuf() is None:
+            image = self._gtk.Image("printer", img_size, img_size)
+            if image.get_pixbuf() is None:
+                image = self._gtk.Image("klipper", img_size, img_size)
+
+        image.set_hexpand(False)
+        image.set_vexpand(False)
+        image.set_halign(Gtk.Align.CENTER)
+        image.set_valign(Gtk.Align.CENTER)
+
         self.labels["text"] = Gtk.Label(
             label=_("Initializing printer..."),
             wrap=True,
             wrap_mode=Pango.WrapMode.WORD_CHAR,
-            halign=Gtk.Align.CENTER,
-            valign=Gtk.Align.CENTER,
         )
+        self.labels["text"].set_xalign(0.0)
+        self.labels["text"].set_yalign(0.0)
 
         self.labels["menu"] = self._gtk.Button("settings", _("Menu"), "color4")
         self.labels["menu"].connect("clicked", self._screen._go_to_submenu, "")
@@ -46,16 +60,49 @@ class Panel(ScreenPanel):
 
         self.labels["actions"] = Gtk.Box(hexpand=True, vexpand=False, homogeneous=True)
 
-        scroll = self._gtk.ScrolledWindow()
-        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scroll.add(self.labels["text"])
+        # Scrolled window for error messages on left side expanding rightward
+        self.labels["error_scroll"] = self._gtk.ScrolledWindow()
+        self.labels["error_scroll"].set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.labels["error_scroll"].add(self.labels["text"])
+        self.labels["error_scroll"].set_hexpand(True)
+        self.labels["error_scroll"].set_vexpand(True)
+        self.labels["error_scroll"].set_no_show_all(True)
 
-        info = Gtk.Box()
-        info.pack_start(image, False, True, 8)
-        info.pack_end(scroll, True, True, 8)
+        # Blue animated loading spinner circle
+        self.spinner = Gtk.Spinner()
+        self.spinner.set_size_request(45, 45)
+        self.spinner.set_halign(Gtk.Align.START)
+        self.spinner.set_valign(Gtk.Align.CENTER)
+        self.spinner.start()
+
+        # Left Column: Logo Image (make3d.svg)
+        left_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        left_box.set_hexpand(False)
+        left_box.set_vexpand(True)
+        left_box.set_valign(Gtk.Align.CENTER)
+        left_box.set_halign(Gtk.Align.CENTER)
+        left_box.pack_start(image, False, False, 0)
+
+        # Right Column: Spinner & Error Text area (expands across screen)
+        right_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        right_box.set_hexpand(True)
+        right_box.set_vexpand(True)
+        right_box.pack_start(self.spinner, False, False, 0)
+        right_box.pack_start(self.labels["error_scroll"], True, True, 0)
+
+        # Horizontal layout container (Left: Logo, Right: Errors)
+        info = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=20)
+        info.set_hexpand(True)
+        info.set_vexpand(True)
+        info.set_margin_left(15)
+        info.set_margin_right(15)
+        info.set_margin_top(10)
+        info.set_margin_bottom(10)
+        info.pack_start(left_box, False, False, 0)
+        info.pack_start(right_box, True, True, 0)
 
         main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        main.pack_start(info, True, True, 8)
+        main.pack_start(info, True, True, 0)
         main.pack_end(self.labels["actions"], False, False, 0)
 
         self.show_restart_buttons()
@@ -64,14 +111,35 @@ class Panel(ScreenPanel):
 
     def update_text(self, text):
         self.labels["text"].set_label(f"{text}")
+        
+        # Check if text is a real error or just normal initialization
+        is_normal_init = "initializing" in text.lower() and not ("error" in text.lower() or "shutdown" in text.lower() or "lost" in text.lower())
+        
+        if is_normal_init:
+            self.labels["error_scroll"].hide()
+            self.spinner.show()
+            self.spinner.start()
+        else:
+            # Real error (e.g. CAN bus error, shutdown, connection lost)
+            self.spinner.stop()
+            self.spinner.hide()
+            self.labels["error_scroll"].set_no_show_all(False)
+            self.labels["error_scroll"].show_all()
+            
         self.show_restart_buttons()
 
     def clear_action_bar(self):
         for child in self.labels["actions"].get_children():
             self.labels["actions"].remove(child)
 
-    def show_restart_buttons(self):
+    def safe_add_action(self, widget):
+        if widget is not None:
+            parent = widget.get_parent()
+            if parent is not None:
+                parent.remove(widget)
+            self.labels["actions"].add(widget)
 
+    def show_restart_buttons(self):
         self.clear_action_bar()
         if self.ks_printer_cfg is not None and self._screen._ws.connected:
             power_devices = self.ks_printer_cfg.get("power_devices", "")
@@ -80,18 +148,18 @@ class Panel(ScreenPanel):
                 self.add_power_button(power_devices)
 
         if self._screen.initialized:
-            self.labels["actions"].add(self.labels["restart"])
-            self.labels["actions"].add(self.labels["firmware_restart"])
+            self.safe_add_action(self.labels["restart"])
+            self.safe_add_action(self.labels["firmware_restart"])
         else:
-            self.labels["actions"].add(self.labels["restart_system"])
-            self.labels["actions"].add(self.labels["shutdown"])
-        self.labels["actions"].add(self.labels["menu"])
+            self.safe_add_action(self.labels["restart_system"])
+            self.safe_add_action(self.labels["shutdown"])
+        self.safe_add_action(self.labels["menu"])
         if (
             self._screen._ws
             and not self._screen._ws.connecting
             or self._screen.reinit_count > self._screen.max_retries
         ):
-            self.labels["actions"].add(self.labels["retry"])
+            self.safe_add_action(self.labels["retry"])
         self.labels["actions"].show_all()
 
     def add_power_button(self, powerdevs):
@@ -102,7 +170,7 @@ class Panel(ScreenPanel):
             "clicked", self._screen.power_devices, powerdevs, True
         )
         self.check_power_status()
-        self.labels["actions"].add(self.labels["power"])
+        self.safe_add_action(self.labels["power"])
 
     def activate(self):
         self.check_power_status()

@@ -1,0 +1,592 @@
+@define-color color1 #ffffff;
+@define-color color2 #ffffff;
+@define-color color3 #ffffff;
+@define-color color4 #ffffff;
+@define-color bg #f0f2f5;
+@define-color active #007acc;
+@define-color echo #007acc;
+@define-color error #d32f2f;
+@define-color warning #f57c00;
+@define-color warning-text #ffffff;
+@define-color text #101828;
+@define-color text-inv #ffffff;
+@define-color lines #d0d5dd;
+@define-color switch-scale-bg #007acc;
+
+* {
+    color: @text;
+}
+
+junction,
+list row,
+treeview.view,
+combobox arrow,
+window {
+    background-color: @bg;
+}
+
+button {
+    background-color: #ffffff;
+    border: 1px solid #d0d5dd;
+    border-bottom: 1px solid #d0d5dd;
+    border-style: solid;
+    border-radius: 4px;
+    color: #101828;
+}
+
+button:active {
+    background-color: @active;
+    color: #ffffff;
+}
+
+.button_active {
+    background-color: @active;
+    border-radius: 4px;
+    color: #ffffff;
+}
+
+.action_bar {
+    background-color: @bg;
+}
+
+.action_bar button {
+    background-color: transparent;
+    border: none;
+    border-radius: 6px;
+}
+
+.action_bar button:active,
+.action_bar button.sidebar-active,
+.action_bar button.button_active,
+button.sidebar-active {
+    background-color: @active;
+    border-radius: 6px;
+    color: #ffffff;
+}
+
+button.color1,
+button.color2,
+button.color3,
+button.color4 {
+    background-color: #ffffff;
+    border: 1px solid #d0d5dd;
+    border-bottom: 1px solid #d0d5dd;
+    border-style: solid;
+    border-radius: 4px;
+    color: #101828;
+}
+
+button.color1:active,
+button.color2:active,
+button.color3:active,
+button.color4:active {
+    background-color: @active;
+    color: #ffffff;
+}
+
+button.active {
+    background-color: @active;
+    color: #ffffff;
+}
+
+.active image,
+button.update {
+    background: @active;
+    border-color: @active;
+}
+
+button.invalid {
+    background: @error;
+    border-color: @error;
+}
+
+combobox box button {
+    border-color: @lines;
+}
+
+treeview.view check,
+switch {
+    background-color: #e4e7ec;
+}
+
+treeview.view check:checked,
+switch:checked {
+    background-color: @switch-scale-bg;
+}
+
+treeview.view check:checked {
+    -gtk-icon-source: url("./styles/z-bolt-light/images/complete.svg");
+}
+
+entry {
+    background-color: #ffffff;
+    border-color: #d0d5dd;
+    color: #101828;
+}
+
+label {
+    color: @text;
+}
+
+menu {
+    background-color: @bg;
+    border-color: @lines;
+}
+
+menuitem {
+    background-color: @bg;
+    border-color: @lines;
+}
+
+trough {
+    background-color: #e4e7ec;
+    color: @text;
+    border-color: @text-inv;
+}
+
+trough highlight,
+trough progress {
+    background-color: @switch-scale-bg;
+    color: @text;
+    border-color: @text-inv;
+}
+
+scale-mark {
+    color: @text;
+}
+
+scrollbar,
+scrollbar button,
+scrollbar trough {
+    background-color: @bg;
+}
+
+scrollbar slider {
+    background-color: #d0d5dd;
+}
+
+textview .time {
+    color: @lines;
+}
+
+.dialog {
+    border: @bg;
+    background-color: @bg;
+}
+
+.horizontal_togglebuttons_active {
+    background-color: @active;
+    border-color: @active;
+    box-shadow: 0 0 0 .2em @lines inset;
+}
+
+.horizontal_togglebuttons {
+    border-color: @lines;
+}
+
+.fan_slider {
+    color: @text;
+}
+
+.message_popup {
+    border-bottom-color: @lines;
+}
+
+grid.numpad button.numpad_key {
+    background-color: #ffffff;
+    border: 1px solid #d0d5dd;
+    border-radius: 6px;
+    font-weight: bold;
+    color: #101828;
+}
+
+grid.numpad button.numpad_key:active {
+    background-color: @active;
+    color: #ffffff;
+}
+
+.message {
+    border-color: @error;
+    color: @text;
+    background-color: @error;
+}
+
+.message button {
+    background-color: @text;
+    color: @text-inv;
+}
+
+.message_popup_echo {
+    background-color: @echo;
+}
+
+.message_popup_warning {
+    background-color: @warning;
+}
+
+.message_popup_warning label {
+    color: @warning-text;
+}
+
+.message_popup_error {
+    background-color: @error;
+}
+
+.keyboard_pad {
+    background-color: @bg;
+}
+
+.dialog-error {
+    border-bottom-color: @error;
+}
+
+.dialog-warning {
+    border-bottom-color: @warning;
+}
+
+.dialog-info {
+    border-bottom-color: @color4;
+}
+
+.dialog-default {
+    border-bottom-color: @color3;
+}
+
+.dialog-secondary {
+    border-bottom-color: @color2;
+}
+
+.dialog-primary {
+    border-bottom-color: @color1;
+}
+
+.home-card {
+    background-color: #ffffff;
+    border: 1px solid #e4e7ec;
+    border-radius: 6px;
+    padding: 8px;
+    margin: 2px;
+}
+
+.home-card:active {
+    background-color: @active;
+}
+
+.card-title {
+    font-size: 1.10em;
+    font-weight: bold;
+    color: #475467;
+}
+
+.dpad-btn {
+    border-radius: 100px;
+    margin: 4px;
+    padding: 0;
+    min-width: 54px;
+    min-height: 54px;
+    background-color: #ffffff;
+    border: 1px solid #d0d5dd;
+    color: #101828;
+}
+
+.dpad-btn:active {
+    background-color: @active;
+    color: #ffffff;
+}
+
+.temp-dev-lbl {
+    font-size: 1.15em;
+    font-weight: bold;
+    color: #101828;
+}
+
+.temp-val-btn {
+    font-size: 1.25em;
+    font-weight: bold;
+    color: #007acc;
+    background-color: transparent;
+    background-image: none;
+    border: none;
+    box-shadow: none;
+    text-shadow: none;
+}
+
+.temp-val-btn:active {
+    background-color: rgba(0, 122, 204, 0.15);
+}
+
+.temp-jog-btn {
+    background-color: #ffffff;
+    border: 1px solid #d0d5dd;
+    border-radius: 6px;
+    color: #007acc;
+    font-size: 1.5em;
+    font-weight: bold;
+    min-width: 52px;
+    min-height: 52px;
+    padding: 0;
+}
+
+.temp-jog-btn:active {
+    background-color: #007acc;
+    color: #ffffff;
+}
+
+.gcode-separator {
+    margin-top: 4px;
+    margin-bottom: 6px;
+    background-color: @lines;
+    min-height: 1px;
+    border: none;
+}
+
+.pos-btn {
+    background-color: #ffffff;
+    border: 1px solid #d0d5dd;
+    border-radius: 6px;
+    font-size: 1.1em;
+    font-weight: bold;
+    color: #101828;
+    min-width: 52px;
+    min-height: 52px;
+    padding: 0;
+}
+
+.pos-btn:active {
+    background-color: #007acc;
+    color: #ffffff;
+}
+
+.preheat-pill {
+    background-color: #ffffff;
+    border: 1px solid #d0d5dd;
+    border-radius: 6px;
+    font-size: 1.05em;
+    font-weight: bold;
+    color: #101828;
+    min-height: 36px;
+    padding-left: 10px;
+    padding-right: 10px;
+}
+
+.preheat-temp-text {
+    font-size: 1.15em;
+    font-weight: bold;
+    color: #101828;
+}
+
+/* Slim Premium Scrollbar */
+scrollbar,
+scrollbar.vertical {
+    min-width: 8px;
+    min-height: 8px;
+    background-color: transparent;
+}
+
+scrollbar trough {
+    background-color: transparent;
+    min-width: 8px;
+    min-height: 8px;
+}
+
+scrollbar slider {
+    min-width: 8px;
+    min-height: 8px;
+    border-radius: 4px;
+    background-color: #d0d5dd;
+}
+
+scrollbar slider:hover,
+scrollbar slider:active {
+    background-color: @active;
+}
+
+.keypad-left-lbl {
+    font-size: 1.60em;
+    font-weight: bold;
+    color: #101828;
+    margin-top: 10px;
+}
+
+.preheat-card-title {
+    font-size: 1.40em;
+    font-weight: bold;
+    color: #101828;
+}
+
+.preheat-card-sub {
+    font-size: 1.15em;
+    font-weight: bold;
+    color: #007acc;
+}
+
+.home-temp-val-btn {
+    background-color: transparent;
+    border: none;
+    padding: 4px 8px;
+    margin: 0;
+    min-height: 40px;
+}
+
+.home-temp-val-btn:active {
+    background-color: transparent;
+    color: #007acc;
+}
+
+frame.frame-item {
+    border: none;
+    border-radius: 8px;
+    background-color: #ffffff;
+    border: 1px solid #e4e7ec;
+    margin-bottom: 8px;
+}
+
+frame.frame-item>border {
+    border: none;
+}
+
+.filament_sensor {
+    border-radius: 25px;
+    padding: 4px 12px;
+    min-height: 46px;
+    background-color: #f1f5f9;
+    border: 1px solid #cbd5e1;
+}
+
+.filament_sensor label {
+    color: #64748b;
+    font-weight: bold;
+    font-size: 1.05em;
+}
+
+.filament_sensor_detected {
+    background-color: #0369a1;
+    border: 1px solid #0284c7;
+}
+
+.filament_sensor_detected label {
+    color: #ffffff;
+    font-weight: bold;
+    font-size: 1.05em;
+}
+
+.filament_sensor_empty {
+    background-color: #dc2626;
+    border: 1px solid #ef4444;
+}
+
+.filament_sensor_empty label {
+    color: #ffffff;
+    font-weight: bold;
+    font-size: 1.05em;
+}
+
+.filament_sensor_off {
+    background-color: #e2e8f0;
+    border: 1px solid #cbd5e1;
+    opacity: 0.75;
+}
+
+.filament_sensor_off label {
+    color: #64748b;
+}
+
+/* Toggle Switch track - OFF state */
+.filament_sensor switch {
+    min-width: 50px;
+    min-height: 26px;
+    border-radius: 15px;
+    margin: 4px 6px;
+    background-color: #cbd5e1;
+    border: 1px solid #94a3b8;
+}
+
+/* Toggle Switch track - ON state: Vibrant Emerald Green */
+.filament_sensor switch:checked {
+    background-color: #22c55e;
+    border: 1px solid #16a34a;
+}
+
+/* Toggle Switch Knob Slider - OFF state */
+.filament_sensor switch slider {
+    min-width: 22px;
+    min-height: 22px;
+    border-radius: 11px;
+    background-color: #ffffff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+/* Toggle Switch Knob Slider - ON state */
+.filament_sensor switch:checked slider {
+    background-color: #ffffff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+
+.keypad-temp-lbl {
+    font-size: 1.5em;
+    font-weight: bold;
+    color: #007acc;
+    margin-top: 6px;
+}
+
+/* Job Status (Printing) Panel Layout & Badges */
+.job-img-card {
+    background-color: transparent;
+    border: none;
+    padding: 0px;
+}
+
+.job-info-card {
+    background-color: transparent;
+    border: none;
+    padding: 0px;
+}
+
+.job-badge {
+    background-color: #e2e8f0;
+    border: 1px solid #cbd5e1;
+    border-radius: 5px;
+    padding: 2px 6px;
+    font-size: 0.88em;
+    font-weight: bold;
+    color: #0f172a;
+}
+
+.job-pill {
+    background-color: #e2e8f0;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-weight: bold;
+    font-size: 0.88em;
+    color: #0f172a;
+}
+
+.job-pill-btn {
+    background-color: #e2e8f0;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-weight: bold;
+    font-size: 1.05em;
+    color: #0f172a;
+}
+
+.job-pill-btn:active {
+    background-color: #cbd5e1;
+    border-color: #007acc;
+}
+
+.job-bottom-card {
+    background-color: #e2e8f0;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    padding: 8px 12px;
+}
+
+.img-overlay-speed {
+    color: #ffffff;
+    font-size: 0.78em;
+    font-weight: bold;
+    text-shadow: 1px 1px 2px #000000;
+}

@@ -57,33 +57,44 @@ class Panel(ScreenPanel):
 
     def activate(self):
         self.load_meshes()
-        with contextlib.suppress(KeyError):
-            self.activate_mesh(self._printer.get_stat("bed_mesh", "profile_name"))
+        profile_name = self._printer.get_stat("bed_mesh", "profile_name")
+        if isinstance(profile_name, str) and profile_name:
+            self.activate_mesh(profile_name)
+        else:
+            self._clear_profile()
+            if "default" in self.profiles:
+                self.update_graph(profile="default")
 
     def activate_mesh(self, profile):
-        if self.active_mesh is not None:
+        if self.active_mesh is not None and self.active_mesh in self.profiles:
             self.profiles[self.active_mesh]['name'].set_sensitive(True)
             self.profiles[self.active_mesh]['name'].get_style_context().remove_class("button_active")
-        if profile == "":
+        if not profile or not isinstance(profile, str):
             logging.info("Clearing active profile")
             self._clear_profile()
+            if "default" in self.profiles:
+                self.update_graph(profile="default")
             return
         if profile not in self.profiles:
             self.add_profile(profile)
 
         if self.active_mesh != profile:
             logging.info(f"Active {self.active_mesh} changing to {profile}")
-        self.profiles[profile]['name'].set_sensitive(False)
-        self.profiles[profile]['name'].get_style_context().add_class("button_active")
+        if profile in self.profiles:
+            self.profiles[profile]['name'].set_sensitive(False)
+            self.profiles[profile]['name'].get_style_context().add_class("button_active")
         self.active_mesh = profile
         self.update_graph(profile=profile)
         self.buttons['clear'].set_sensitive(True)
 
     def retrieve_bm(self, profile):
-        if profile is None:
+        if not profile or not isinstance(profile, str):
             return None
         if profile == self.active_mesh:
-            return self._printer.get_stat("bed_mesh")
+            bm = self._printer.get_stat("bed_mesh")
+            if bm and ("probed_matrix" in bm or "points" in bm):
+                return bm
+            return self._printer.get_config_section(f"bed_mesh {profile}")
         else:
             return self._printer.get_config_section(f"bed_mesh {profile}")
 
@@ -154,18 +165,29 @@ class Panel(ScreenPanel):
 
     def load_meshes(self):
         bm_profiles = self._printer.get_stat("bed_mesh", "profiles")
+        if not isinstance(bm_profiles, dict):
+            bm_profiles = {}
         for prof in bm_profiles:
             if prof not in self.profiles:
                 self.add_profile(prof)
-        for prof in self.profiles:
+        for prof in list(self.profiles.keys()):
             if prof not in bm_profiles:
                 self.remove_profile(prof)
 
     def process_update(self, action, data):
         if action != "notify_status_update":
             return
-        if 'bed_mesh' in data and 'profile_name' in data['bed_mesh']:
-            self.activate_mesh(data['bed_mesh']['profile_name'])
+        if 'bed_mesh' in data:
+            if 'profiles' in data['bed_mesh']:
+                self.load_meshes()
+            if 'profile_name' in data['bed_mesh']:
+                prof = data['bed_mesh']['profile_name']
+                if isinstance(prof, str) and prof:
+                    self.activate_mesh(prof)
+                else:
+                    self._clear_profile()
+                    if "default" in self.profiles:
+                        self.update_graph(profile="default")
 
     def remove_create(self):
         if self.show_create is False:
