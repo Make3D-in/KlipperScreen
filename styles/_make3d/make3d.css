@@ -269,3 +269,21 @@ dialog.m3d-dialog.dialog button.dialog-primary label, dialog.m3d-dialog.dialog b
 dialog.m3d-dialog.dialog button.dialog-warning label, dialog.m3d-dialog.dialog button.dialog-error label {
     color: #ffffff; font-weight: 700; font-size: S(1.05); }
 dialog.m3d-dialog.dialog button:active { opacity: .85; }
+
+/* ---------------------------------------------------------------- macros */
+.m3d-macros { padding: S(.4) S(.7) S(.5); }
+.m3d-macrohead .m3d-note { font-size: S(.85); color: @m3d_muted; font-weight: 600; }
+button.m3d-btn.m3d-headbtn { background-color: @m3d_surface; border-radius: S(.7); padding: S(.2) S(.7); }
+button.m3d-btn.m3d-headbtn label { color: @m3d_text; font-weight: 600; }
+.m3d-macro { background-color: @m3d_surface; border-radius: S(.9); padding: S(.45) S(.5) S(.45) S(.6); }
+.m3d-macro-ic { background-color: alpha(@m3d_accent, .16); border-radius: S(.6); min-width: S(2.2); min-height: S(2.2); }
+.m3d-macro .m3d-nm { font-weight: 700; font-size: S(1.0); }
+.m3d-macro .m3d-sub { color: @m3d_muted; font-size: S(.74); }
+button.m3d-btn.m3d-run { background-color: @m3d_accent; border-radius: S(.7); padding: S(.2) S(.5); }
+button.m3d-btn.m3d-run label { color: #ffffff; font-weight: 700; }
+.m3d-macro .m3d-pname { color: @m3d_muted; font-size: S(.74); font-weight: 600; }
+.m3d-macro flowboxchild { padding: 0; background-color: transparent; }
+.m3d-macro entry.m3d-param { background-color: @m3d_bg; color: @m3d_text; border: 1px solid @m3d_line;
+    border-radius: S(.55); padding: S(.2) S(.5); min-height: S(2.0); font-size: S(.95); box-shadow: none; }
+.m3d-macro entry.m3d-param:focus { border-color: @m3d_accent; }
+.m3d-macro-options { padding: 0 S(.4); }
