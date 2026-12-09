@@ -6,7 +6,7 @@ import math
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk  # noqa: E402
+from gi.repository import Gtk, Pango  # noqa: E402
 
 from ks_includes import make3d_ui as m3d  # noqa: E402
 from ks_includes.KlippyGcodes import KlippyGcodes  # noqa: E402
@@ -152,25 +152,27 @@ class Panel(ScreenPanel):
         if portrait:
             mapcard.set_size_request(-1, int(sc.height * .38))
         else:
-            mapcard.set_size_request(int(sc.width * .47), -1)
+            mapcard.set_size_request(int(sc.width * .44), -1)
         root.pack_start(mapcard, portrait is False, True, 0)
 
         # ---- side: summary, profiles, actions
         side = m3d.box(True, S(.5))
         side.set_hexpand(True)
-        stats = m3d.box(False, S(.5), "m3d-bm-stats")
-        col = m3d.box(True, 0)
-        col.pack_start(m3d.label(_("Flatness"), "m3d-bm-cap", xalign=0), False, False, 0)
-        self.range_lbl = m3d.label("--", "m3d-bm-range", xalign=0)
-        col.pack_start(self.range_lbl, False, False, 0)
-        stats.pack_start(col, False, False, 0)
-        right = m3d.box(True, S(.1))
-        right.set_valign(Gtk.Align.CENTER)
-        self.verdict = m3d.label("", "m3d-bm-verdict", xalign=1)
-        self.minmax = m3d.label("", "m3d-bm-cap", xalign=1)
-        right.pack_start(self.verdict, False, False, 0)
-        right.pack_start(self.minmax, False, False, 0)
-        stats.pack_end(right, False, False, 0)
+        side.set_size_request(1, -1)  # never wider than the space left by the map
+        # every label here can shrink (ellipsize), so wide fonts can't push the panel off screen
+        stats = m3d.box(True, 0, "m3d-bm-stats")
+        head = m3d.box(False, S(.5))
+        head.pack_start(m3d.label(_("Flatness"), "m3d-bm-cap", xalign=0), False, False, 0)
+        self.verdict = m3d.label("", "m3d-bm-verdict", xalign=1, ellipsize=True)
+        self.verdict.set_size_request(1, -1)
+        head.pack_start(self.verdict, True, True, 0)
+        stats.pack_start(head, False, False, 0)
+        self.range_lbl = m3d.label("--", "m3d-bm-range", xalign=0, ellipsize=True)
+        self.range_lbl.set_size_request(1, -1)
+        stats.pack_start(self.range_lbl, False, False, 0)
+        self.minmax = m3d.label("", "m3d-bm-cap", xalign=0, ellipsize=True)
+        self.minmax.set_size_request(1, -1)
+        stats.pack_start(self.minmax, False, False, 0)
         side.pack_start(stats, False, False, 0)
 
         side.pack_start(m3d.label(_("Profiles"), "m3d-bm-cap", xalign=0), False, False, 0)
@@ -190,6 +192,8 @@ class Panel(ScreenPanel):
         }
         for key in ('clear', 'add', 'calib'):
             self.buttons[key].set_size_request(1, S(2.7))
+            self.buttons[key].m3d_label.set_ellipsize(Pango.EllipsizeMode.END)
+            self.buttons[key].get_child().set_size_request(1, -1)
             acts.pack_start(self.buttons[key], True, True, 0)
         side.pack_start(acts, False, False, 0)
         root.pack_start(side, True, True, 0)
@@ -273,7 +277,7 @@ class Panel(ScreenPanel):
         elif spread <= .25:
             verdict, c = _("Good"), "ok"
         else:
-            verdict, c = _("Uneven, check the bed"), "bad"
+            verdict, c = _("Uneven"), "bad"
         self.verdict.set_text(verdict)
         ctx.add_class(c)
         self.minmax.set_text(f"{_('Low')} {lo:+.3f}   {_('High')} {hi:+.3f}")
