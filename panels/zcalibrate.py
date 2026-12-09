@@ -3,9 +3,10 @@ import logging
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk, Pango, GLib
-from ks_includes.screen_panel import ScreenPanel
-from datetime import datetime
+from gi.repository import Gtk, Pango  # noqa: E402
+
+from ks_includes import make3d_ui as m3d  # noqa: E402
+from ks_includes.screen_panel import ScreenPanel  # noqa: E402
 
 
 class Panel(ScreenPanel):
@@ -16,7 +17,6 @@ class Panel(ScreenPanel):
     def __init__(self, screen, title):
         title = title or _("Z Calibrate")
         super().__init__(screen, title)
-        self.last_drop_time = datetime.now()
         self.initialize_mesh_params()
         self.initialize_probe_params()
         self.setup_ui()
@@ -62,143 +62,172 @@ class Panel(ScreenPanel):
         logging.info(f"Offset X:{self.x_offset} Y:{self.y_offset} Z:{self.z_offset}")
 
     def setup_ui(self):
-        self.widgets['zposition'] = Gtk.Label(label="Z: ?")
-        self.widgets['zoffset'] = Gtk.Label(label="?")
+        sc = self._screen
+        S = lambda k: m3d.S(sc, k)  # noqa: E731
+        portrait = sc.vertical_mode
+        self.commands = self.set_commands()
+        self.command = self.commands[0] if self.commands else None
 
-        pos = Gtk.Grid(row_homogeneous=True, column_homogeneous=True)
-        pos.attach(self.widgets['zposition'], 0, 1, 2, 1)
+        root = m3d.box(True, S(.5), "m3d-zo", "m3d-zc")
+        root.set_hexpand(True)
+        root.set_vexpand(True)
 
+        # ---- method + start
+        top = m3d.box(False, S(.5))
+        self.method_btn = m3d.button(sc, "z-calibrate", self.command or _("No calibration available"),
+                                     "m3d-zc-method", icon_size=1.2, callback=self.choose_method)
+        self.method_btn.get_child().set_halign(Gtk.Align.START)
+        self.method_btn.m3d_label.set_ellipsize(Pango.EllipsizeMode.END)
+        self.method_btn.set_hexpand(True)
+        self.buttons = {}
+        self.buttons['start'] = m3d.button(sc, "play", _("Start"), "primary", icon_size=1.1, color="#ffffff",
+                                           callback=self.start_calibration)
+        self.buttons['start'].set_size_request(S(6.5), S(2.5))
+        self.method_btn.set_size_request(1, S(2.5))
+        top.pack_start(self.method_btn, True, True, 0)
+        top.pack_start(self.buttons['start'], False, False, 0)
+        root.pack_start(top, False, False, 0)
+
+        # ---- Lower | position | Raise
+        self.buttons['zneg'] = self._zbtn("z-closer", _("Lower"), _("closer to bed"), "-")
+        self.buttons['zpos'] = self._zbtn("z-farther", _("Raise"), _("away from bed"), "+")
+        view = m3d.box(True, S(.2), "m3d-zo-view")
+        view.set_hexpand(True)
+        inner = m3d.box(True, S(.15))
+        inner.set_valign(Gtk.Align.CENTER)
+        inner.set_vexpand(True)
+        inner.pack_start(m3d.label(_("Nozzle height"), "m3d-zo-saved"), False, False, 0)
+        numrow = m3d.box(False, S(.25))
+        numrow.set_halign(Gtk.Align.CENTER)
+        self.widgets['zposition'] = m3d.label("?", "m3d-zo-num")
+        numrow.pack_start(self.widgets['zposition'], False, False, 0)
+        unit = m3d.label("mm", "m3d-zo-unit")
+        unit.set_valign(Gtk.Align.END)
+        unit.set_margin_bottom(S(.45))
+        numrow.pack_start(unit, False, False, 0)
+        inner.pack_start(numrow, False, False, 0)
+        self.widgets['zoffset'] = m3d.label("?", "m3d-zc-val")
         if self.probe:
-            pos.attach(Gtk.Label(label=_("Probe Offset") + ": "), 0, 2, 2, 1)
-            pos.attach(Gtk.Label(label=_("Saved")), 0, 3, 1, 1)
-            pos.attach(Gtk.Label(label=_("New")), 1, 3, 1, 1)
-            pos.attach(Gtk.Label(label=f"{self.z_offset:.3f}"), 0, 4, 1, 1)
-            pos.attach(self.widgets['zoffset'], 1, 4, 1, 1)
+            offs = m3d.box(False, S(1.4))
+            offs.set_halign(Gtk.Align.CENTER)
+            for name, val in ((_("Saved offset"), m3d.label(f"{self.z_offset:.3f}", "m3d-zc-val")),
+                              (_("New offset"), self.widgets['zoffset'])):
+                col = m3d.box(True, 0)
+                col.pack_start(m3d.label(name, "m3d-zo-saved"), False, False, 0)
+                col.pack_start(val, False, False, 0)
+                offs.pack_start(col, False, False, 0)
+            inner.pack_start(offs, False, False, 0)
+        view.pack_start(inner, True, True, 0)
+        self.hint = m3d.label("", "m3d-zc-hint")
+        self.hint.set_line_wrap(True)
+        self.hint.set_justify(Gtk.Justification.CENTER)
+        view.pack_start(self.hint, False, False, 0)
 
-        for label in pos.get_children():
-            if isinstance(label, Gtk.Label):
-                label.set_ellipsize(Pango.EllipsizeMode.END)
-
-        self.m3d_scale = None if self._screen.vertical_mode else .75  # Make3D: fits above the tab bar
-        self.buttons = {
-            'zpos': self._gtk.Button('z-farther', _("Raise Nozzle"), 'color4', scale=self.m3d_scale),
-            'zneg': self._gtk.Button('z-closer', _("Lower Nozzle"), 'color1', scale=self.m3d_scale),
-            'start': self._gtk.Button('resume', _("Start"), 'color3', scale=self.m3d_scale),
-            'complete': self._gtk.Button('complete', _('Accept'), 'color3', scale=self.m3d_scale),
-            'cancel': self._gtk.Button('cancel', _('Abort'), 'color2', scale=self.m3d_scale),
-        }
-
-        self.buttons['zpos'].connect("clicked", self.move, "+")
-        self.buttons['zneg'].connect("clicked", self.move, "-")
-        self.buttons['complete'].connect("clicked", self.accept)
-        script = {"script": "ABORT"}
-        self.buttons['cancel'].connect(
-            "clicked",
-            self._screen._confirm_send_action,
-            ("Are you sure you want to stop the calibration?"),
-            "printer.gcode.script",
-            script
-        )
-        self.buttons['start'].connect("clicked", self.start_calibration)
-
-        self.dropdown = Gtk.ComboBox.new_with_model(self.set_commands())
-        self.dropdown.connect("changed", self.on_dropdown_change)
-        self.dropdown.connect("notify::popup-shown", self.on_popup_shown)
-        renderer_text = Gtk.CellRendererText()
-        renderer_text.set_property("ellipsize", Pango.EllipsizeMode.END)
-        self.dropdown.pack_start(renderer_text, True)
-        self.dropdown.add_attribute(renderer_text, "text", 0)
-        self.dropdown.set_active(0)
-
-        distgrid = Gtk.Grid()
-        for j, i in enumerate(self.distances):
-            self.widgets[i] = self._gtk.Button(label=i)
-            self.widgets[i].set_direction(Gtk.TextDirection.LTR)
-            self.widgets[i].connect("clicked", self.change_distance, i)
-            ctx = self.widgets[i].get_style_context()
-            ctx.add_class("horizontal_togglebuttons")
-            if i == self.distance:
-                ctx.add_class("horizontal_togglebuttons_active")
-            distgrid.attach(self.widgets[i], j, 0, 1, 1)
-
-        self.widgets['move_dist'] = Gtk.Label(_("Move Distance (mm)"))
-        distances = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        distances.pack_start(self.widgets['move_dist'], True, True, 0)
-        distances.pack_start(distgrid, True, True, 0)
-
-        start_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        start_box.pack_start(self.buttons['start'], True, True, 0)
-        start_box.pack_start(self.dropdown, True, True, 0)
-
-        grid = Gtk.Grid(column_homogeneous=True)
-        if self._screen.vertical_mode:
-            zpos_row, zneg_row = (2, 1) if self._config.get_config()["main"].getboolean("invert_z", False) else (1, 2)
-            grid.attach(self.buttons['zpos'], 0, zpos_row, 1, 1)
-            grid.attach(self.buttons['zneg'], 0, zneg_row, 1, 1)
-            grid.attach(start_box, 0, 0, 1, 1)
-            grid.attach(pos, 1, 0, 1, 1)
-            grid.attach(self.buttons['complete'], 1, 1, 1, 1)
-            grid.attach(self.buttons['cancel'], 1, 2, 1, 1)
-            grid.attach(distances, 0, 3, 2, 1)
+        if portrait:
+            main = m3d.box(True, S(.5))
+            main.pack_start(view, True, True, 0)
+            row = m3d.box(False, S(.5), homogeneous=True)
+            row.pack_start(self.buttons['zneg'], True, True, 0)
+            row.pack_start(self.buttons['zpos'], True, True, 0)
+            row.set_size_request(-1, S(6))
+            main.pack_start(row, False, False, 0)
         else:
-            zpos_row, zneg_row = (1, 0) if self._config.get_config()["main"].getboolean("invert_z", False) else (0, 1)
-            grid.attach(self.buttons['zpos'], 0, zpos_row, 1, 1)
-            grid.attach(self.buttons['zneg'], 0, zneg_row, 1, 1)
-            grid.attach(start_box, 1, 0, 1, 1)
-            grid.attach(pos, 1, 1, 1, 1)
-            grid.attach(self.buttons['complete'], 2, 0, 1, 1)
-            grid.attach(self.buttons['cancel'], 2, 1, 1, 1)
-            grid.attach(distances, 0, 2, 3, 1)
+            main = Gtk.Grid(column_spacing=S(.5))
+            main.set_vexpand(True)
+            for w in (self.buttons['zneg'], self.buttons['zpos']):
+                w.set_size_request(int(sc.width * .24), -1)
+            main.attach(self.buttons['zneg'], 0, 0, 1, 1)
+            main.attach(view, 1, 0, 1, 1)
+            main.attach(self.buttons['zpos'], 2, 0, 1, 1)
+        root.pack_start(main, True, True, 0)
 
-        self.content.add(grid)
+        # ---- step + abort / accept
+        foot = m3d.box(portrait, S(.5))
+        seg = m3d.box(False, S(.2), "m3d-seg", homogeneous=True)
+        seg.set_hexpand(True)
+        for d in self.distances:
+            b = m3d.button(sc, None, d, "m3d-segbtn", callback=self.change_distance, args=(d,))
+            self.widgets[d] = b
+            seg.pack_start(b, True, True, 0)
+        foot.pack_start(seg, True, True, 0)
+        acts = m3d.box(False, S(.4), homogeneous=portrait)
+        self.buttons['cancel'] = m3d.button(sc, "cancel", _("Abort"), "m3d-zc-abort", icon_size=1.0,
+                                            callback=self.abort)
+        self.buttons['complete'] = m3d.button(sc, "complete", _("Accept"), "primary", icon_size=1.1,
+                                              callback=self.accept)
+        for b in (self.buttons['cancel'], self.buttons['complete']):
+            b.set_size_request(S(5.6), S(2.6))
+            acts.pack_start(b, True, True, 0)
+        foot.pack_start(acts, False, False, 0)
+        root.pack_start(foot, False, False, 0)
 
-    def on_dropdown_change(self, dropdown):
-        iterable = dropdown.get_active_iter()
-        if iterable is None:
-            self._screen.show_popup_message("Unknown error with dropdown")
+        self.content.add(root)
+        self.change_distance(None, self.distance)
+
+    def _zbtn(self, icon, title, sub, direction):
+        sc = self._screen
+        b = Gtk.Button(can_focus=False)
+        m3d.cls(b, "m3d-btn", "m3d-zo-btn")
+        inner = m3d.box(True, m3d.S(sc, .3))
+        inner.set_valign(Gtk.Align.CENTER)
+        inner.pack_start(m3d.image(sc, icon, m3d.S(sc, 2.9)), False, False, 0)
+        inner.pack_start(m3d.label(title, "m3d-b"), False, False, 0)
+        inner.pack_start(m3d.label(sub, "m3d-small"), False, False, 0)
+        b.add(inner)
+        b.set_vexpand(True)
+        b.connect("clicked", self.move, direction)
+        b.connect("clicked", sc.screensaver.reset_timeout)
+        return b
+
+    def choose_method(self, widget):
+        if len(self.commands) < 2:
             return
-        model = dropdown.get_model()
-        logging.debug(f"Selected {model[iterable][0]}")
+        sc = self._screen
+        S = lambda k: m3d.S(sc, k)  # noqa: E731
+        lst = m3d.box(True, S(.4))
+        lst.set_valign(Gtk.Align.CENTER)
+        lst.set_vexpand(True)
+        for cmd in self.commands:
+            b = m3d.button(sc, None, cmd, "m3d-mode-btn", "selected" if cmd == self.command else None)
+            b.set_size_request(-1, S(2.8))
+            b.connect("clicked", self.set_method, cmd)
+            lst.pack_start(b, False, False, 0)
+        buttons = [{"name": _("Close"), "response": Gtk.ResponseType.CANCEL}]
+        self._method_dialog = m3d.sheet(sc, _("Calibration method"), lst, buttons,
+                                        lambda d, r: self._gtk.remove_dialog(d))
 
-    def on_popup_shown(self, combo_box, param):
-        if combo_box.get_property("popup-shown"):
-            logging.debug("Dropdown popup show")
-            self.last_drop_time = datetime.now()
-        else:
-            elapsed = (datetime.now() - self.last_drop_time).total_seconds()
-            if elapsed < 0.2:
-                logging.debug(f"Dropdown closed too fast ({elapsed}s)")
-                GLib.timeout_add(50, self.dropdown_keep_open)
-                return
-            logging.debug("Dropdown popup close")
+    def set_method(self, widget, cmd):
+        self.command = cmd
+        m3d.set_button_text(self.method_btn, cmd)
+        if getattr(self, "_method_dialog", None):
+            self._gtk.remove_dialog(self._method_dialog)
+            self._method_dialog = None
 
-    def dropdown_keep_open(self):
-        self.dropdown.popup()
-        return False
+    def abort(self, widget):
+        self._screen._confirm_send_action(widget, _("Are you sure you want to stop the calibration?"),
+                                          "printer.gcode.script", {"script": "ABORT"})
 
     def set_commands(self):
-        commands = Gtk.ListStore(str)
-
-        if "PROBE_CALIBRATE" in self._printer.available_commands:
-            commands.append({"PROBE_CALIBRATE"})
-        if "Z_ENDSTOP_CALIBRATE" in self._printer.available_commands:
-            commands.append({"Z_ENDSTOP_CALIBRATE"})
-        if "BED_MESH_CALIBRATE" in self._printer.available_commands:
-            commands.append({"BED_MESH_CALIBRATE METHOD=manual"})
-        if "DELTA_CALIBRATE" in self._printer.available_commands:
-            commands.append({"DELTA_CALIBRATE"})
-            commands.append({"DELTA_CALIBRATE METHOD=manual"})
-        if "AXIS_TWIST_COMPENSATION_CALIBRATE" in self._printer.available_commands:
-            commands.append({"AXIS_TWIST_COMPENSATION_CALIBRATE"})
+        commands = []
+        available = self._printer.available_commands
+        if "PROBE_CALIBRATE" in available:
+            commands.append("PROBE_CALIBRATE")
+        if "Z_ENDSTOP_CALIBRATE" in available:
+            commands.append("Z_ENDSTOP_CALIBRATE")
+        if "BED_MESH_CALIBRATE" in available:
+            commands.append("BED_MESH_CALIBRATE METHOD=manual")
+        if "DELTA_CALIBRATE" in available:
+            commands.append("DELTA_CALIBRATE")
+            commands.append("DELTA_CALIBRATE METHOD=manual")
+        if "AXIS_TWIST_COMPENSATION_CALIBRATE" in available:
+            commands.append("AXIS_TWIST_COMPENSATION_CALIBRATE")
 
         # Custom commands
         if self.ks_printer_cfg is not None:
             if custom_config := self.ks_printer_cfg.get("zcalibrate_custom_commands", None):
-                custom_commands = [str(i.strip()) for i in custom_config.split(',')]
-                for command in custom_commands:
-                    commands.append({f"{command}"})
+                commands.extend(str(i.strip()) for i in custom_config.split(','))
 
-        logging.info(f"Available commands for calibration: {[row[0] for row in commands]}")
+        logging.info(f"Available commands for calibration: {commands}")
         return commands
 
     @staticmethod
@@ -206,15 +235,13 @@ class Panel(ScreenPanel):
         return [float(i.strip()) for i in string.split(',')]
 
     def start_calibration(self, widget):
-        iterable = self.dropdown.get_active_iter()
-        if iterable is None:
-            self._screen.show_popup_message("Unknown error with dropdown")
+        command = self.command
+        if not command:
+            self._screen.show_popup_message(_("No calibration method available"))
             return
-        model = self.dropdown.get_model()
-        command = model[iterable][0]
 
         self.buttons['start'].set_sensitive(False)
-        self.dropdown.set_sensitive(False)
+        self.method_btn.set_sensitive(False)
 
         self._screen._ws.klippy.gcode_script("SET_GCODE_OFFSET Z=0")
         if self._printer.config_section_exists("bed_mesh"):
@@ -289,7 +316,7 @@ class Panel(ScreenPanel):
     def process_update(self, action, data):
         if action == "notify_status_update":
             if self._printer.get_stat("toolhead", "homed_axes") != "xyz":
-                self.widgets['zposition'].set_text("Z: ?")
+                self.widgets['zposition'].set_text("?")
             elif "gcode_move" in data and "gcode_position" in data['gcode_move']:
                 self.update_position(data['gcode_move']['gcode_position'])
             if "manual_probe" in data:
@@ -307,13 +334,14 @@ class Panel(ScreenPanel):
         return
 
     def update_position(self, position):
-        self.widgets['zposition'].set_text(f"Z: {position[2]:.3f}")
+        self.widgets['zposition'].set_text(f"{position[2]:.3f}")
         self.widgets['zoffset'].set_text(f"{abs(position[2] - self.z_offset):.3f}")
 
     def change_distance(self, widget, distance):
         logging.info(f"### Distance {distance}")
-        self.widgets[f"{self.distance}"].get_style_context().remove_class("horizontal_togglebuttons_active")
-        self.widgets[f"{distance}"].get_style_context().add_class("horizontal_togglebuttons_active")
+        for d in self.distances:
+            ctx = self.widgets[d].get_style_context()
+            (ctx.add_class if d == distance else ctx.remove_class)("selected")
         self.distance = distance
 
     def move(self, widget, direction):
@@ -324,29 +352,15 @@ class Panel(ScreenPanel):
         self._screen._ws.klippy.gcode_script("ACCEPT")
 
     def buttons_calibrating(self):
-        self.buttons['start'].get_style_context().remove_class('color3')
         self.buttons['start'].set_sensitive(False)
-        self.dropdown.set_sensitive(False)
-
-        self.buttons['zpos'].set_sensitive(True)
-        self.buttons['zpos'].get_style_context().add_class('color4')
-        self.buttons['zneg'].set_sensitive(True)
-        self.buttons['zneg'].get_style_context().add_class('color1')
-        self.buttons['complete'].set_sensitive(True)
-        self.buttons['complete'].get_style_context().add_class('color3')
-        self.buttons['cancel'].set_sensitive(True)
-        self.buttons['cancel'].get_style_context().add_class('color2')
+        self.method_btn.set_sensitive(False)
+        for key in ('zpos', 'zneg', 'complete', 'cancel'):
+            self.buttons[key].set_sensitive(True)
+        self.hint.set_text(_("Move the nozzle until a sheet of paper just drags, then press Accept."))
 
     def buttons_not_calibrating(self):
-        self.buttons['start'].get_style_context().add_class('color3')
-        self.buttons['start'].set_sensitive(True)
-        self.dropdown.set_sensitive(True)
-
-        self.buttons['zpos'].set_sensitive(False)
-        self.buttons['zpos'].get_style_context().remove_class('color4')
-        self.buttons['zneg'].set_sensitive(False)
-        self.buttons['zneg'].get_style_context().remove_class('color1')
-        self.buttons['complete'].set_sensitive(False)
-        self.buttons['complete'].get_style_context().remove_class('color3')
-        self.buttons['cancel'].set_sensitive(False)
-        self.buttons['cancel'].get_style_context().remove_class('color2')
+        self.buttons['start'].set_sensitive(bool(self.command))
+        self.method_btn.set_sensitive(len(self.commands) > 1)
+        for key in ('zpos', 'zneg', 'complete', 'cancel'):
+            self.buttons[key].set_sensitive(False)
+        self.hint.set_text(_("Choose a method and press Start."))

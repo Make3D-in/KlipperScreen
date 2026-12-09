@@ -287,3 +287,52 @@ button.m3d-btn.m3d-run label { color: #ffffff; font-weight: 700; }
     border-radius: S(.55); padding: S(.2) S(.5); min-height: S(2.0); font-size: S(.95); box-shadow: none; }
 .m3d-macro entry.m3d-param:focus { border-color: @m3d_accent; }
 .m3d-macro-options { padding: 0 S(.4); }
+
+/* ---------------------------------------------------------------- z calibrate */
+button.m3d-btn.m3d-zc-method { background-color: @m3d_surface; border-radius: S(.8); padding: S(.2) S(.8); }
+button.m3d-btn.m3d-zc-method label { color: @m3d_text; font-weight: 600; }
+button.m3d-btn.m3d-zc-abort { background-color: alpha(@m3d_err, .16); }
+button.m3d-btn.m3d-zc-abort label { color: @m3d_err; font-weight: 700; }
+.m3d-zc button.m3d-btn.primary label { font-weight: 700; }
+.m3d-zc-val { font-size: S(1.15); font-weight: 600; }
+.m3d-zc-hint { font-size: S(.8); color: @m3d_accent; }
+
+/* ---------------------------------------------------------------- bed mesh */
+.m3d-bm { padding: S(.4) S(.7) S(.5); }
+.m3d-bm-map { background-color: @m3d_surface; border-radius: S(.9); padding: S(.6); }
+.m3d-bm-leg { font-size: S(.72); color: @m3d_muted; }
+.m3d-bm-stats { background-color: @m3d_surface; border-radius: S(.9); padding: S(.45) S(.8); }
+.m3d-bm-cap { font-size: S(.78); color: @m3d_muted; font-weight: 600; }
+.m3d-bm-range { font-size: S(1.6); font-weight: 300; }
+.m3d-bm-verdict { font-weight: 700; }
+.m3d-bm-verdict.good { color: @m3d_ok; }
+.m3d-bm-verdict.ok { color: @m3d_accent; }
+.m3d-bm-verdict.bad { color: @m3d_warn; }
+.m3d-bm-prof { background-color: @m3d_surface; border-radius: S(.8); padding: S(.2) S(.3) S(.2) S(.1);
+    border: 2px solid transparent; }
+.m3d-bm-prof.selected { border-color: @m3d_accent; background-color: alpha(@m3d_accent, .12); }
+button.m3d-btn.m3d-bm-load { background-color: transparent; padding: S(.25) S(.5); }
+.m3d-bm-load .m3d-nm { font-weight: 700; }
+.m3d-bm-load .m3d-sub { font-size: S(.74); color: @m3d_muted; }
+.m3d-bm-prof.selected .m3d-sub { color: @m3d_accent; }
+button.m3d-btn.m3d-bm-icon { background-color: @m3d_press; border-radius: S(.6); padding: S(.2); }
+entry.m3d-bm-entry { background-color: @m3d_surface; color: @m3d_text; border: 1px solid @m3d_line;
+    border-radius: S(.6); padding: S(.4) S(.6); font-size: S(1.1); min-height: S(2.2); }
+
+/* ---------------------------------------------------------------- input shaper */
+.m3d-is { padding: S(.4) S(.7) S(.5); }
+.m3d-is-card { background-color: @m3d_surface; border-radius: S(.9); padding: S(.5) S(.6); }
+.m3d-is-card .m3d-nm { font-weight: 700; font-size: S(1.0); }
+.m3d-is-card .m3d-sub { color: @m3d_muted; font-size: S(.78); }
+.m3d-is .m3d-sub { color: @m3d_muted; font-size: S(.74); }
+.m3d-is-row { background-color: @m3d_surface; border-radius: S(.9); padding: S(.4) S(.6); }
+.m3d-is-axis { font-weight: 800; font-size: S(1.2); min-width: S(1.6); }
+.m3d-is-axis.m3d-axis-x { color: #ef6b6b; }
+.m3d-is-axis.m3d-axis-y { color: #4cc38a; }
+.m3d-is-freq { font-weight: 700; font-size: S(1.15); }
+button.m3d-btn.m3d-is-type { background-color: @m3d_press; border-radius: S(.7); padding: S(.2) S(.5); }
+button.m3d-btn.m3d-is-type label { color: @m3d_text; font-weight: 700; }
+scale.m3d-is-scale trough { min-height: S(.45); border-radius: S(.3); background-color: @m3d_press; border: none; }
+scale.m3d-is-scale highlight { background-color: @m3d_accent; border-radius: S(.3); border: none; }
+scale.m3d-is-scale slider { min-width: S(1.5); min-height: S(1.5); border-radius: 999px; background-color: #ffffff;
+    border: 3px solid @m3d_accent; box-shadow: none; background-image: none; margin: S(-.55); }
